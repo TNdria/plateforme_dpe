@@ -1,22 +1,21 @@
 // @ts-nocheck
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Search, Eye, Filter, ClipboardList, CalendarDays, Loader2, RefreshCw,
+  Eye, Filter, ClipboardList, Loader2, RefreshCw,
   Database, Layers, AlertTriangle, Trash2, ShieldCheck, ShieldAlert,
   BookOpen, School, Users, GraduationCap,
 } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 import { useAuth } from "@/contexts/AuthContext";
-import { demandeService } from "@/services/demandeService";
+import { demandeService, localisationService } from "@/services/demandeService";
 import { asList } from "@/services/demandeApi";
-import { mapDemande } from "@/utils/demandeHelpers";
+import { mapDemande, getLocalisationValue } from "@/utils/demandeHelpers";
 
 import DemandeDetailModal from "@/components/demandes/DemandeDetailModal";
 import BoutonFicheTechnique from "@/components/demandes/BoutonFicheTechnique";
@@ -33,10 +32,121 @@ import {
   getAccessibiliteSite, getDistancePlusProche, premierNonVide,
 } from "@/utils/demandeHelpers";
 
-const normaliser = (val) => String(val || "").toLowerCase().trim();
 const normaliserCode = (val) => {
   const n = Number(val);
   return Number.isFinite(n) ? String(n) : String(val || "").trim();
+};
+
+// ============================================================
+// NOMS DREN / CISCO (et non les codes)
+// ============================================================
+// Une valeur "code" = uniquement des chiffres (ex: "326", "3261", "326.0").
+const EST_CODE = (v) => /^\d+(\.0+)?$/.test(String(v ?? "").trim());
+
+const CONFIG_NOMS = {
+  dren: {
+    code: "code_dren",
+    noms: ["nom_dren", "dren_nom", "libelle_dren", "dren_libelle", "dren_label", "nom_dren_libelle"],
+    detail: "dren_detail",
+  },
+  cisco: {
+    code: "code_cisco",
+    noms: ["nom_cisco", "cisco_nom", "libelle_cisco", "cisco_libelle", "cisco_label", "nom_cisco_libelle"],
+    detail: "cisco_detail",
+  },
+};
+
+const premierLibelle = (...valeurs) => {
+  for (const v of valeurs) {
+    const s = String(v ?? "").trim();
+    if (s && s !== "0" && !EST_CODE(s)) return s;
+  }
+  return "";
+};
+
+// Scan générique : cherche dans l'objet (et ses sous-objets de localisation) toute clé
+// contenant "dren"/"cisco" (hors code/id) dont la valeur est un texte, pas un code.
+const scannerNom = (d, type) => {
+  const sources = [d, d?.localisation_detail, d?.localisation, d?.[`${type}_detail`]];
+  for (const src of sources) {
+    if (!src || typeof src !== "object") continue;
+    for (const [k, v] of Object.entries(src)) {
+      if (!new RegExp(type, "i").test(k)) continue;
+      if (/code|(^|_)id($|_)|pk/i.test(k)) continue;
+      if (typeof v === "string") {
+        const nom = premierLibelle(v);
+        if (nom) return nom;
+      } else if (v && typeof v === "object") {
+        const nom = premierLibelle(v.nom, v.libelle, v.name, v.label);
+        if (nom) return nom;
+      }
+    }
+  }
+  return "";
+};
+
+// Même source que le modal (INFO « DREN » / « CISCO » = noms)
+const nomViaLocalisation = (d, type) => {
+  try { return premierLibelle(getLocalisationValue(d, type)); } catch (e) { return ""; }
+};
+
+// Nom lisible trouvé dans l'objet (jamais un code), sinon ""
+const resoudreNom = (d, type) => {
+  const cfg = CONFIG_NOMS[type];
+  const loc = d?.localisation_detail || d?.localisation || {};
+  const det = d?.[cfg.detail] || {};
+  return premierLibelle(
+    ...cfg.noms.map((k) => d?.[k]),
+    det?.nom, det?.libelle, det?.name,
+    loc?.[`${type}_nom`], loc?.[`nom_${type}`], loc?.[`${type}_libelle`], loc?.[type],
+    nomViaLocalisation(d, type),
+    scannerNom(d, type),
+    d?.[type],
+  );
+};
+
+// Code trouvé dans l'objet, sinon ""
+const resoudreCode = (d, type) => {
+  const cfg = CONFIG_NOMS[type];
+  const loc = d?.localisation_detail || d?.localisation || {};
+  const det = d?.[cfg.detail] || {};
+  const candidats = [d?.[cfg.code], det?.code, loc?.[cfg.code], loc?.[`${type}_code`]];
+  for (const v of candidats) {
+    const s = String(v ?? "").trim();
+    if (s && s !== "0") return normaliserCode(s);
+  }
+  if (EST_CODE(d?.[type]) && String(d[type]).trim() !== "0") return normaliserCode(d[type]);
+  return "";
+};
+
+const creerTables = () => ({ dren: new Map(), cisco: new Map() });
+
+// Ajoute à la table les couples code → nom trouvés. Retourne true si du nouveau a été appris.
+const completerTables = (tables, d) => {
+  let ajoute = false;
+  for (const type of ["dren", "cisco"]) {
+    const code = resoudreCode(d, type);
+    const nom = resoudreNom(d, type);
+    if (code && nom && !tables[type].has(code)) {
+      tables[type].set(code, nom);
+      ajoute = true;
+    }
+  }
+  return ajoute;
+};
+
+// Remplace d.dren / d.cisco par le NOM et garantit code_dren / code_cisco.
+const enrichirNoms = (d, tables) => {
+  if (!d || typeof d !== "object") return d;
+  const out = { ...d };
+  for (const type of ["dren", "cisco"]) {
+    const cfg = CONFIG_NOMS[type];
+    const code = resoudreCode(d, type);
+    const nom = resoudreNom(d, type) || (code ? tables[type].get(code) : "") || "";
+    if (nom) out[type] = nom;
+    if (code) out[cfg.code] = code;
+  }
+  return out;
 };
 
 const NIVEAU_TABS = [
@@ -60,6 +170,20 @@ const NIVEAU_LABEL = {
   "Collège": "Collège",
   "Lycée": "Lycée",
 };
+
+function ActionTooltip({ label, children }) {
+  return (
+    <div className="relative group inline-flex">
+      {children}
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[11px] font-medium text-background opacity-0 shadow-md transition-opacity duration-150 group-hover:opacity-100"
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
 
 const calculerAnalyseValidee = (demande) => {
   if (!demande) return false;
@@ -125,11 +249,17 @@ export default function Demandes() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const [recherche, setRecherche] = useState("");
   const [niveau, setNiveau] = useState("Tous");
   const [typeDemande, setTypeDemande] = useState("Tous");
+  const [dren, setDren] = useState("Tous");
+  const [cisco, setCisco] = useState("Tous");
 
-  const [filtres, setFiltres] = useState({ recherche: "", niveau: "Tous", typeDemande: "Tous" });
+  const [filtres, setFiltres] = useState({
+    niveau: "Tous",
+    typeDemande: "Tous",
+    dren: "Tous",
+    cisco: "Tous",
+  });
   const [isFilterDirty, setIsFilterDirty] = useState(false);
 
   const [detailOuvert, setDetailOuvert] = useState(false);
@@ -149,6 +279,9 @@ export default function Demandes() {
   const [versionAnalyse, setVersionAnalyse] = useState(0);
 
   const vueRefPartagee = useRef(null);
+
+  // Tables code → nom (DREN / CISCO), apprises depuis la liste ET depuis les détails
+  const tablesNomsRef = useRef(creerTables());
 
   const getAnalyseValidee = (demande) => {
     if (!demande?.id) return false;
@@ -178,7 +311,15 @@ export default function Demandes() {
       const p = demandeService
         .detailComplet(id)
         .then((response) => {
-          const data = response?.data ?? response;
+          const brut = response?.data ?? response;
+
+          // Si le détail révèle de nouveaux noms DREN/CISCO, on enrichit la liste.
+          const appris = completerTables(tablesNomsRef.current, brut);
+          const data = enrichirNoms(brut, tablesNomsRef.current);
+          if (appris) {
+            setDemandes((prev) => prev.map((d) => enrichirNoms(d, tablesNomsRef.current)));
+          }
+
           detailCacheRef.current.set(id, data);
           setVersionAnalyse(v => v + 1);
           return data;
@@ -202,8 +343,36 @@ export default function Demandes() {
     try {
       const response = await demandeService.list();
       const data = asList(response);
-      setDemandes(data.map(mapDemande));
+      const brut = data.map(mapDemande);
+
+      // 🔎 Diagnostic : montre quels champs DREN/CISCO arrivent réellement (à retirer ensuite)
+      const filtrerChamps = (o) =>
+        Object.fromEntries(Object.entries(o || {}).filter(([k]) => /dren|cisco/i.test(k)));
+      if (data[0]) {
+        console.log("[DREN/CISCO] API (1er élément) :", filtrerChamps(data[0]));
+        console.log("[DREN/CISCO] après mapDemande :", filtrerChamps(brut[0]));
+      }
+
+      // Apprendre code → nom sur toute la liste, puis remplacer partout
+      const tables = creerTables();
+      brut.forEach((d) => completerTables(tables, d));
+      tablesNomsRef.current = tables;
+
+      setDemandes(brut.map((d) => enrichirNoms(d, tables)));
       setLoading(false);
+
+      // Référentiel des localisations : source supplémentaire des noms DREN / CISCO
+      localisationService.list()
+        .then((rep) => {
+          let appris = false;
+          asList(rep).forEach((loc) => {
+            if (completerTables(tablesNomsRef.current, loc)) appris = true;
+          });
+          if (appris) {
+            setDemandes((prev) => prev.map((d) => enrichirNoms(d, tablesNomsRef.current)));
+          }
+        })
+        .catch(() => {});
 
       for (const d of data) {
         chargerDetail(d.id_demande ?? d.id).catch(() => {});
@@ -227,16 +396,19 @@ export default function Demandes() {
     setDetailChargement(false);
     setDetailDemande(demande);
 
+    // La fusion détail → demande ne doit pas réécraser les noms par des codes
+    const fusionner = (data) => enrichirNoms({ ...demande, ...data }, tablesNomsRef.current);
+
     const enCache = detailCacheRef.current.get(id);
     if (enCache) {
-      setDetailDemande({ ...demande, ...enCache });
+      setDetailDemande(fusionner(enCache));
       return;
     }
 
     chargerDetail(id)
       .then((data) => {
         if (reqId !== detailReqRef.current) return;
-        setDetailDemande({ ...demande, ...data });
+        setDetailDemande(fusionner(data));
       })
       .catch((e) => {
         if (reqId !== detailReqRef.current) return;
@@ -277,15 +449,21 @@ export default function Demandes() {
   };
 
   const handleFilter = () => {
-    setFiltres({ recherche, niveau, typeDemande });
+    setFiltres({ niveau, typeDemande, dren, cisco });
     setIsFilterDirty(false);
   };
 
   const handleReset = () => {
-    setRecherche("");
     setNiveau("Tous");
     setTypeDemande("Tous");
-    setFiltres({ recherche: "", niveau: "Tous", typeDemande: "Tous" });
+    setDren("Tous");
+    setCisco("Tous");
+    setFiltres({
+      niveau: "Tous",
+      typeDemande: "Tous",
+      dren: "Tous",
+      cisco: "Tous",
+    });
     setIsFilterDirty(false);
   };
 
@@ -294,6 +472,39 @@ export default function Demandes() {
     setFiltres((prev) => ({ ...prev, niveau: niveauChoisi }));
     setIsFilterDirty(false);
   };
+
+  // Liste des DREN — d.dren = NOM (enrichi), d.code_dren = code (valeur du filtre)
+  const listeDrens = useMemo(() => {
+    const map = new Map();
+    for (const d of demandes) {
+      const code = String(d.code_dren || "").trim();
+      const lib = String(d.dren || "").trim();
+      if (code !== "" && code !== "0" && lib !== "") {
+        if (!map.has(code)) map.set(code, lib);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([code, lib]) => ({ code, lib }))
+      .sort((a, b) => a.lib.localeCompare(b.lib, "fr"));
+  }, [demandes]);
+
+  // Liste des CISCO — d.cisco = NOM (enrichi), d.code_cisco = code (valeur du filtre)
+  const listeCiscos = useMemo(() => {
+    const map = new Map();
+    for (const d of demandes) {
+      const code = String(d.code_cisco || "").trim();
+      const lib = String(d.cisco || "").trim();
+      if (code !== "" && code !== "0" && lib !== "") {
+        if (!map.has(code)) map.set(code, lib);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([code, lib]) => ({ code, lib }))
+      .sort((a, b) => a.lib.localeCompare(b.lib, "fr"));
+  }, [demandes]);
+
+  const afficherFiltreDren = isAdmin || isDPE;
+  const afficherFiltreCisco = isAdmin || isDPE || isDREN;
 
   const demandesFiltrees = useMemo(() => {
     let filtered = demandes;
@@ -313,15 +524,17 @@ export default function Demandes() {
       filtered = filtered.filter((d) => d.niveau === "Lycée");
     }
 
-    const texte = normaliser(filtres.recherche);
     return filtered.filter((demande) => {
-      const correspondRecherche = !texte ||
-        normaliser(demande.reference).includes(texte) ||
-        normaliser(demande.nom_etab).includes(texte) ||
-        normaliser(demande.demandeur).includes(texte) ||
-        normaliser(demande.commune).includes(texte) ||
-        normaliser(demande.cisco).includes(texte);
-      return correspondRecherche &&
+      const correspondDren =
+        filtres.dren === "Tous" ||
+        normaliserCode(demande.code_dren) === normaliserCode(filtres.dren);
+
+      const correspondCisco =
+        filtres.cisco === "Tous" ||
+        normaliserCode(demande.code_cisco) === normaliserCode(filtres.cisco);
+
+      return correspondDren &&
+        correspondCisco &&
         (filtres.niveau === "Tous" || demande.niveau === filtres.niveau) &&
         (filtres.typeDemande === "Tous" || demande.type_demande === filtres.typeDemande);
     });
@@ -341,6 +554,15 @@ export default function Demandes() {
     validees:    { ring: "ring-emerald-500/30 border-emerald-500/20", iconBg: "bg-emerald-500/10", iconColor: "text-emerald-600 dark:text-emerald-400" },
     nonValidees: { ring: "ring-rose-500/30 border-rose-500/20",       iconBg: "bg-rose-500/10",    iconColor: "text-rose-600 dark:text-rose-400" },
   };
+
+  const labelDrenActif =
+    filtres.dren === "Tous"
+      ? null
+      : listeDrens.find((d) => d.code === normaliserCode(filtres.dren))?.lib || filtres.dren;
+  const labelCiscoActif =
+    filtres.cisco === "Tous"
+      ? null
+      : listeCiscos.find((c) => c.code === normaliserCode(filtres.cisco))?.lib || filtres.cisco;
 
   return (
     <div className="space-y-6 pb-8">
@@ -403,8 +625,11 @@ export default function Demandes() {
               <span className="text-foreground">
                 Filtres : <strong>{NIVEAU_LABEL[filtres.niveau]}</strong> ·{" "}
                 <strong>{TYPE_DEMANDE_LABEL[filtres.typeDemande]}</strong>
-                {filtres.recherche && (
-                  <> · Recherche : <strong>« {filtres.recherche} »</strong></>
+                {labelDrenActif && (
+                  <> · DREN : <strong>{labelDrenActif}</strong></>
+                )}
+                {labelCiscoActif && (
+                  <> · CISCO : <strong>{labelCiscoActif}</strong></>
                 )}
               </span>
             </div>
@@ -430,7 +655,7 @@ export default function Demandes() {
       <Card className="border-border/60 shadow-sm overflow-hidden">
         <div className="flex items-center gap-2 px-5 py-2.5 border-b bg-muted/30">
           <Filter className="h-4 w-4 text-primary" />
-          <h2 className="text-sm font-semibold text-foreground">Recherche et filtres</h2>
+          <h2 className="text-sm font-semibold text-foreground">Filtres</h2>
           <div className="ml-auto">
             <Badge variant="outline" className="text-[10px] font-normal border-green-500 text-green-600 bg-green-50 dark:bg-green-950 dark:text-green-400 px-3 py-1">
               {demandesFiltrees.length} / {demandes.length} demandes
@@ -438,18 +663,40 @@ export default function Demandes() {
           </div>
         </div>
         <CardContent className="p-4 sm:p-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-            <FilterField label="Rechercher">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  value={recherche}
-                  onChange={(e) => { setRecherche(e.target.value); markFilterDirty(); }}
-                  placeholder="Référence, établissement, demandeur…"
-                  className="bg-background pl-9 h-10"
-                />
-              </div>
-            </FilterField>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 items-end">
+            {afficherFiltreDren && (
+              <FilterField label="DREN">
+                <select
+                  value={dren}
+                  onChange={(e) => { setDren(e.target.value); markFilterDirty(); }}
+                  className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="Tous">Toutes les DREN</option>
+                  {listeDrens.map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.lib}
+                    </option>
+                  ))}
+                </select>
+              </FilterField>
+            )}
+
+            {afficherFiltreCisco && (
+              <FilterField label="CISCO">
+                <select
+                  value={cisco}
+                  onChange={(e) => { setCisco(e.target.value); markFilterDirty(); }}
+                  className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="Tous">Tous les CISCO</option>
+                  {listeCiscos.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.lib}
+                    </option>
+                  ))}
+                </select>
+              </FilterField>
+            )}
 
             <FilterField label="Niveau">
               <select
@@ -562,32 +809,45 @@ export default function Demandes() {
                         </td>
                         <td className="py-3 px-3 text-right">
                           <div className="inline-flex items-center gap-1">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onMouseEnter={() => prechargerDetail(demande.id)}
-                              onClick={() => ouvrirDetail(demande)}
-                              className="gap-1.5 h-8"
-                              title="Voir le détail"
-                            >
-                              <Eye className="h-3.5 w-3.5" /> Voir
-                            </Button>
 
-                            <BoutonFicheTechnique
-                              demande={demande}
-                              analyseValidee={analyseOk === true}
-                              vueRef={vueRefPartagee}
-                              chargerDetail={chargerDetail}
-                              enLien={true}
-                            />
+                            <ActionTooltip label="Voir détail de la demande">
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                onMouseEnter={() => prechargerDetail(demande.id)}
+                                onClick={() => ouvrirDetail(demande)}
+                                className="h-8 w-8"
+                                aria-label="Voir détail de la demande"
+                              >
+                                <Eye className="h-3.5 w-3.5" />
+                              </Button>
+                            </ActionTooltip>
+
+                            <ActionTooltip label="Fiche technique">
+                              <BoutonFicheTechnique
+                                demande={demande}
+                                analyseValidee={analyseOk === true}
+                                vueRef={vueRefPartagee}
+                                chargerDetail={chargerDetail}
+                                enLien={true}
+                                iconOnly={true}
+                              />
+                            </ActionTooltip>
 
                             {isAdmin && (
-                              <Button variant="outline" size="sm" onClick={() => ouvrirSuppression(demande)}
-                                className="gap-1.5 h-8 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900 dark:hover:bg-red-950/30"
-                                title="Supprimer la demande">
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
+                              <ActionTooltip label="Supprimer la demande">
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  onClick={() => ouvrirSuppression(demande)}
+                                  className="h-8 w-8 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-900 dark:hover:bg-red-950/30"
+                                  aria-label="Supprimer la demande"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </ActionTooltip>
                             )}
+
                           </div>
                         </td>
                       </tr>

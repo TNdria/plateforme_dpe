@@ -103,6 +103,7 @@ export default function BoutonFicheTechnique({
   vueRef = null,
   chargerDetail = null,
   enLien = false,
+  iconOnly = false,
 }) {
   const [modalOuverte, setModalOuverte] = useState(false);
   const [carteBase64, setCarteBase64] = useState(null);
@@ -237,37 +238,83 @@ export default function BoutonFicheTechnique({
       )}
 
       {enLien ? (
-        <button
+        iconOnly ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            onClick={ouvrirModale}
+            disabled={desactive}
+            className={cn(
+              "h-8 w-8",
+              analyseValidee
+                ? "border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:border-emerald-900 dark:hover:bg-emerald-950/30"
+                : "border-primary/30 text-primary hover:bg-primary/10 hover:text-primary/80",
+              desactive && "opacity-60 cursor-not-allowed",
+            )}
+            aria-label="Exporter la fiche technique"
+          >
+            {desactive ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Download className="h-3.5 w-3.5" />
+            )}
+          </Button>
+        ) : (
+          <button
+            type="button"
+            onClick={ouvrirModale}
+            disabled={desactive}
+            title="Exporter la fiche technique"
+            className={cn(
+              "group inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] font-medium",
+              "transition-all duration-150 ease-out",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
+              "active:scale-[0.97]",
+
+              analyseValidee
+                ? "text-emerald-600 dark:text-emerald-400 focus-visible:ring-emerald-500/40 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300"
+                : "text-primary focus-visible:ring-primary/40 hover:bg-primary/10 hover:text-primary/80",
+
+              desactive && "opacity-60 cursor-not-allowed",
+            )}
+          >
+            {desactive ? (
+              <Loader2 className={cn("h-3.5 w-3.5 animate-spin", analyseValidee ? "text-emerald-500" : "text-primary")} />
+            ) : (
+              <Download className={cn(
+                "h-3.5 w-3.5 transition-transform duration-150 group-hover:scale-110",
+                analyseValidee ? "text-emerald-500 dark:text-emerald-400" : "text-primary"
+              )} />
+            )}
+            <span className="relative">
+              Exporter
+              <span className="absolute left-0 -bottom-0.5 h-[1.5px] w-full origin-left scale-x-0 rounded-full bg-current opacity-70 transition-transform duration-200 ease-out group-hover:scale-x-100" />
+            </span>
+          </button>
+        )
+      ) : iconOnly ? (
+        <Button
           type="button"
+          variant="outline"
+          size="icon"
           onClick={ouvrirModale}
           disabled={desactive}
-          title="Exporter la fiche technique"
           className={cn(
-            "group inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] font-medium",
-            "transition-all duration-150 ease-out",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1",
-            "active:scale-[0.97]",
-
+            "h-8 w-8 shadow-sm",
             analyseValidee
-              ? "text-emerald-600 dark:text-emerald-400 focus-visible:ring-emerald-500/40 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 hover:text-emerald-700 dark:hover:text-emerald-300"
-              : "text-primary focus-visible:ring-primary/40 hover:bg-primary/10 hover:text-primary/80",
-
+              ? "border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:border-emerald-900 dark:hover:bg-emerald-950/30"
+              : "border-primary/30 text-primary hover:bg-primary/10 hover:text-primary/80",
             desactive && "opacity-60 cursor-not-allowed",
           )}
+          aria-label="Fiche technique"
         >
           {desactive ? (
-            <Loader2 className={cn("h-3.5 w-3.5 animate-spin", analyseValidee ? "text-emerald-500" : "text-primary")} />
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
           ) : (
-            <Download className={cn(
-              "h-3.5 w-3.5 transition-transform duration-150 group-hover:scale-110",
-              analyseValidee ? "text-emerald-500 dark:text-emerald-400" : "text-primary"
-            )} />
+            <FileText className="h-3.5 w-3.5" />
           )}
-          <span className="relative">
-            Exporter
-            <span className="absolute left-0 -bottom-0.5 h-[1.5px] w-full origin-left scale-x-0 rounded-full bg-current opacity-70 transition-transform duration-200 ease-out group-hover:scale-x-100" />
-          </span>
-        </button>
+        </Button>
       ) : (
         <Button
           type="button"

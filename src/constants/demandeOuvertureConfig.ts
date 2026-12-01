@@ -1,7 +1,4 @@
 // @ts-nocheck
-// ============================================================
-// COLONNES ENSEIGNANTS
-// ============================================================
 
 export const SELECT_OBSTACLE = {
   key: "obstacle",
@@ -70,7 +67,7 @@ export const NIVEAU_CONFIG = {
     sigleInferieur: null,
     seuilProximite: 0.8,
     labelExistProche: "Existence d'une école prescolaire publique à moins de 800 m",
-    labelDistancePlusProche: "Distance par rapport à l'école la plus proche (Km)",
+    labelDistancePlusProche: "Distance par rapport à l'école la plus proche",
     champsZap: [{ key: "nb_niveau_fokontany" }],
     colonnesProche: COLONNES_PROCHE("Nom de l'école", "Code de l'école", "Effectif"),
     labelListeAire: "Liste des villages alimentant la future école prescolaire",
@@ -83,7 +80,7 @@ export const NIVEAU_CONFIG = {
     sigleInferieur: null,
     seuilProximite: 2,
     labelExistProche: "Existence d'une école primaire publique à moins de 2 km",
-    labelDistancePlusProche: "Distance par rapport à l'école la plus proche (Km)",
+    labelDistancePlusProche: "Distance par rapport à l'école la plus proche",
     champsZap: [{ key: "nb_niveau_fokontany", label: "Nombre d'EPP dans le Fokontany" }],
     colonnesProche: COLONNES_PROCHE("Nom de l'école", "Code de l'école", "Effectif"),
     labelListeAire: "Liste des villages alimentant la future EPP",

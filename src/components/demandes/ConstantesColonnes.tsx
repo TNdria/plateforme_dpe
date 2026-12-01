@@ -30,19 +30,19 @@ export const NIVEAU_COLONNES_EFFECTIF = {
 export const PROXIMITE_CONFIG = {
   prescolaire: {
     labelExistProche: "Existence d'une école préscolaire publique à moins de 800 m",
-    labelDistancePlusProche: "Distance par rapport à l'école la plus proche (Km)",
+    labelDistancePlusProche: "Distance par rapport à l'école la plus proche",
   },
   primaire: {
     labelExistProche: "Existence d'une école primaire publique à moins de 2 km",
-    labelDistancePlusProche: "Distance par rapport à l'école la plus proche (Km)",
+    labelDistancePlusProche: "Distance par rapport à l'école la plus proche",
   },
   college: {
     labelExistProche: "Existence d'un CEG à moins de 5 km",
-    labelDistancePlusProche: "Distance par rapport au CEG le plus proche (Km)",
+    labelDistancePlusProche: "Distance par rapport au CEG le plus proche",
   },
   lycee: {
     labelExistProche: "Existence d'un lycée à moins de 20 km",
-    labelDistancePlusProche: "Distance par rapport au lycée le plus proche (Km)",
+    labelDistancePlusProche: "Distance par rapport au lycée le plus proche",
   },
 };
 
