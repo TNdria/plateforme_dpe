@@ -36,13 +36,19 @@ export default function StepGeneral({
           <CardTitle className="text-sm sm:text-base">Informations du demandeur</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Field label="Demandeur" error={getFieldErrorMessage("nom_demandeur")}>
               <Input type="text" placeholder="le demandeur"
                 className={cn(INPUT_CLS, getFieldErrorClass("nom_demandeur"))}
                 value={form.nom_demandeur}
                 onChange={(e) => change("nom_demandeur", e.target.value)}
                 required />
+            </Field>
+            <Field label="Fonction" error={getFieldErrorMessage("fonction_demandeur")}>
+              <Input type="text" placeholder="Ex. Directeur ..."
+                className={cn(INPUT_CLS, getFieldErrorClass("fonction_demandeur"))}
+                value={form.fonction_demandeur || ""}
+                onChange={(e) => change("fonction_demandeur", e.target.value)} />
             </Field>
 
             <Field label="Téléphone" error={getFieldErrorMessage("telephone_demandeur")}>
@@ -53,19 +59,16 @@ export default function StepGeneral({
                 required />
             </Field>
 
-            <Field label="Email" error={getFieldErrorMessage("email_demandeur")}>
+            <Field label="Email (facultatif)" error={getFieldErrorMessage("email_demandeur")}>
               <Input type="email" placeholder="Ex. demandeur@email.com"
                 className={cn(INPUT_CLS, getFieldErrorClass("email_demandeur"))}
                 value={form.email_demandeur}
-                onChange={(e) => change("email_demandeur", e.target.value)}
-                required />
+                onChange={(e) => change("email_demandeur", e.target.value)} />
             </Field>
           </div>
         </CardContent>
       </Card>
 
-      {/* ✅ 4 champs sur une ligne : Type de demande, Nom, Niveau, Statut juridique
-          (en régularisation, le champ « Code établissement » s'ajoute → 5 colonnes sur écran xl) */}
       <div
         className={cn(
           "grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 items-start",
@@ -82,28 +85,6 @@ export default function StepGeneral({
               <SelectItem value="Régularisation">Régularisation</SelectItem>
             </SelectContent>
           </Select>
-
-          {form.type_demande === "Nouvelle création" && (
-            <div className="pt-2 space-y-1">
-              <span className="block text-[11px] text-muted-foreground">Précisez la nature :</span>
-              <div className="flex flex-wrap items-center gap-4">
-                <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                  <input type="radio" name="sous_type" value="creation"
-                    checked={form.sous_type === "creation"}
-                    onChange={(e) => change("sous_type", e.target.value)}
-                    className="w-3.5 h-3.5 accent-primary cursor-pointer" />
-                  <span className="text-xs">Nouvelle création</span>
-                </label>
-                <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
-                  <input type="radio" name="sous_type" value="provisoire"
-                    checked={form.sous_type === "provisoire"}
-                    onChange={(e) => change("sous_type", e.target.value)}
-                    className="w-3.5 h-3.5 accent-primary cursor-pointer" />
-                  <span className="text-xs">Ouverture provisoire</span>
-                </label>
-              </div>
-            </div>
-          )}
         </Field>
 
         {estRegularisation && (

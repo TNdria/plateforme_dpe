@@ -36,7 +36,8 @@ export default function DemandeOuverture() {
     villagesFokontany, villagesFokontanyLoading, villageLoading,
     rechercheEtabStatut, etablissementsTrouves, etablissementSelectionne,
     selectionnerEtablissement,
-    nouvelleCreation, changeNouvelleCreation, evolutionSaisie, setEvolutionSaisie,
+    nouvelleCreation, changeNouvelleCreation,
+    // ❌ SUPPRIMÉ : evolutionSaisie / setEvolutionSaisie (provisoire)
     regularisation, personnelExistant, personnelDetail, setPersonnelExistant, setPersonnelDetail,
     infoComplementaire, changeInfoComplementaire, tableProche, setTableProche,
     aireListe, setAireListe, evolutionRecuperee,
@@ -167,7 +168,6 @@ export default function DemandeOuverture() {
         return (
           <StepNouvelleCreation form={form} niveauKey={niveauKey} cfg={cfg}
             nouvelleCreation={nouvelleCreation} changeNouvelleCreation={changeNouvelleCreation}
-            evolutionSaisie={evolutionSaisie} setEvolutionSaisie={setEvolutionSaisie}
             ressources={ressources} changeEnseignants={changeEnseignants}
             getFieldErrorClass={getFieldErrorClass}
             getFieldErrorMessage={getFieldErrorMessage}
@@ -233,7 +233,7 @@ export default function DemandeOuverture() {
               <Badge variant="outline" className="text-xs gap-1 border-primary/40 bg-primary/5 text-primary">
                 <School className="h-3 w-3" />
                 {form.type_demande || "—"}
-                {form.type_demande === "Nouvelle création" && form.sous_type === "provisoire" && " Provisoire"}
+                {/* ❌ SUPPRIMÉ : plus d'affichage "Provisoire" */}
               </Badge>
             </div>
           </div>
@@ -286,7 +286,7 @@ export default function DemandeOuverture() {
                   </span>
                 )
               : ""
-          }
+            }
         />
       </form>
 

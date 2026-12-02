@@ -7,22 +7,23 @@ import {
 import { cn } from "@/lib/utils";
 import { INPUT_CLS } from "@/constants/demandeOuvertureConfig";
 import { SectionBar, Field } from "./FormulaireUI";
-import DynamicTable, { EvolutionEffectifsSaisieTable } from "./DynamicTable";
+import DynamicTable from "./DynamicTable";
 
 export default function StepNouvelleCreation({
   form, niveauKey, cfg,
   nouvelleCreation, changeNouvelleCreation,
-  evolutionSaisie, setEvolutionSaisie,
   ressources, changeEnseignants,
   getFieldErrorClass, getFieldErrorMessage, getTableErrors,
 }) {
   return (
     <div className="space-y-5">
+      {/* ✅ Titre fixe : toujours "Informations de la Nouvelle création"
+          (plus de condition sur sous_type / provisoire) */}
       <SectionBar
         num="3"
-        title={form.sous_type === "provisoire" ? "Informations d'ouverture provisoire" : "Informations du Nouvelle création"}
-        sub={form.sous_type === "provisoire" ? "L'école existe déjà de fait" : ""}
-        accent={form.sous_type === "provisoire" ? "amber" : "green"}
+        title="Informations de la Nouvelle création"
+        sub=""
+        accent="green"
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
@@ -69,26 +70,9 @@ export default function StepNouvelleCreation({
             onChange={(e) => changeNouvelleCreation("latrine_f", e.target.value)} placeholder="0" />
         </Field>
 
-        {form.sous_type === "provisoire" && (
-          <Field label="Date d'ouverture de fait" error={getFieldErrorMessage("date_ouverture_fait")}>
-            <Input type="date" className={cn(INPUT_CLS, getFieldErrorClass("date_ouverture_fait"))}
-              value={nouvelleCreation.date_ouverture_fait}
-              onChange={(e) => changeNouvelleCreation("date_ouverture_fait", e.target.value)} />
-          </Field>
-        )}
+        {/* ❌ SUPPRIMÉ : plus de bloc "Date d'ouverture de fait" (provisoire)
+            ni de tableau "Évolution des effectifs" (provisoire) */}
       </div>
-
-      {form.sous_type === "provisoire" && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm sm:text-base">Évolution des effectifs</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <EvolutionEffectifsSaisieTable niveauKey={niveauKey} rows={evolutionSaisie}
-              onChangeRows={setEvolutionSaisie} errors={getTableErrors()} />
-          </CardContent>
-        </Card>
-      )}
 
       <Card>
         <CardHeader className="pb-3">

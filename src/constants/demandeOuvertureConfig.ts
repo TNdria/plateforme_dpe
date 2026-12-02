@@ -1,4 +1,7 @@
 // @ts-nocheck
+// ============================================================
+// COLONNES ENSEIGNANTS
+// ============================================================
 
 export const SELECT_OBSTACLE = {
   key: "obstacle",
@@ -284,15 +287,15 @@ export const emptyRegularisation = {
 };
 
 export const piecesInitiales = [
-  { code: "demande", nom: "Demande", fichier: null },
+  { code: "demande", nom: "Demande formulée par les représentants des parents et des Fokonolona", fichier: null },
   { code: "fiche_technique", nom: "Fiche technique", fichier: null },
-  { code: "pv_deliberation", nom: "PV de réunion de la délibération de la communauté", fichier: null },
+  { code: "pv_deliberation", nom: "Photocopie des diplômes des enseignants", fichier: null },
   { code: "fiches_presence", nom: "Fiches de présence de la réunion (nom et prénoms, village d'origine, émargement)", fichier: null },
-  { code: "situation_juridique", nom: "Situation juridique du domaine scolaire (lettre de donation, affecté au MEN, titre et borné)", fichier: null },
-  { code: "plan_construction", nom: "Plan de construction et de financement", fichier: null },
-  { code: "engagement_commune", nom: "Lettre d'engagement de la commune pour la prise en charge des ENF", fichier: null },
-  { code: "proposition_directeur", nom: "Lettre de proposition d'affectation du Directeur (Fonctionnaire ou contractuel) et ses enseignants (Chef CISCO)", fichier: null },
-  { code: "photos", nom: "Photo des infrastructures existantes", fichier: null },
+  { code: "situation_juridique", nom: "Acte de donation", fichier: null },
+  { code: "plan_construction", nom: "Plan de repérage et de masse", fichier: null },
+  { code: "engagement_commune", nom: "Lettre d'engagement de la commune", fichier: null },
+  { code: "proposition_directeur", nom: "Liste nominative des enseignants", fichier: null },
+  { code: "photos", nom: "Photo des infrastructures", fichier: null },
 ];
 
 export const emptyInfoComplementaire = {
