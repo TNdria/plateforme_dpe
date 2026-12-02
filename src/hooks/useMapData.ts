@@ -190,7 +190,7 @@ export const useMapData = (type: OrsType = 'primaire') => {
     abortControllerRef.current = new AbortController();
 
     const cacheKey = type === 'primaire'
-      ? `etab_${type}_v4_${codeDren}_${codeCisco}`
+      ? `etab_${type}_v5_${codeDren}_${codeCisco}`
       : `etab_${type}_${codeDren}_${codeCisco}`;
     const cached = getCachedData<{ colleges: Etablissement[]; primaires: Etablissement[]; lycees: Etablissement[]; villages: Village[]; villagesEligiblesNouvelleCreation?: VillageEligibleNouvelleCreationFeatureCollection; geoLayers: any }>(cacheKey);
     
@@ -295,43 +295,79 @@ export const useMapData = (type: OrsType = 'primaire') => {
           break;
       }
 
-      // Fusionner les résultats des trois moteurs dédiés sur CODE_ETAB.
-      // Ne pas transformer une absence de résultat en false.
+      // Fusionner les lignes SQL complètes des trois moteurs sur CODE_ETAB.
+      // Les colonnes SQL non nulles enrichissent la couche de base sans écraser
+      // ses champs (notamment FOKONTANY, eff_t5 et les identifiants d'origine).
+      // Chaque indicateur reste issu exclusivement de sa propre vue.
       if (type === 'primaire') {
-        const rehabilitationByCode = new Map(
-          rehabilitationResult.map((row) => [
-            String(row.code_etab).trim(),
-            row.eligible_rehabilitation,
-          ])
-        );
-        const reconstructionByCode = new Map(
-          reconstructionResult.map((row) => [
-            String(row.code_etab).trim(),
-            row.eligible_reconstruction,
-          ])
-        );
-        const extensionByCode = new Map(
-          extensionResult.map((row) => [
-            String(row.code_etab).trim(),
-            row.eligible_extension,
-          ])
-        );
+        const normalizeCode = (value: unknown): string =>
+          value === null || value === undefined ? '' : String(value).trim();
+
+        const indexByCode = (rows: typeof rehabilitationResult) => {
+          const index = new Map<string, (typeof rows)[number]>();
+          rows.forEach((row) => {
+            const code = normalizeCode(row.code_etab);
+            if (code) index.set(code, row);
+          });
+          return index;
+        };
+
+        const rehabilitationByCode = indexByCode(rehabilitationResult);
+        const reconstructionByCode = indexByCode(reconstructionResult);
+        const extensionByCode = indexByCode(extensionResult);
+        const eligibilityFields = new Set([
+          'eligible_rehabilitation',
+          'eligible_reconstruction',
+          'eligible_extension',
+        ]);
 
         newPrimaires = newPrimaires.map((etab) => {
-          const code = String(etab.CODE_ETAB).trim();
+          const code = normalizeCode(etab.CODE_ETAB);
+          const rehabilitationRow = rehabilitationByCode.get(code);
+          const reconstructionRow = reconstructionByCode.get(code);
+          const extensionRow = extensionByCode.get(code);
+
+          // Priorité des champs descriptifs : réhabilitation, puis
+          // reconstruction, puis extension. Une valeur null ne remplace rien.
+          const sqlDetails: Record<string, unknown> = {};
+          [extensionRow, reconstructionRow, rehabilitationRow].forEach((row) => {
+            if (!row) return;
+            Object.entries(row).forEach(([key, value]) => {
+              if (
+                key !== 'code_etab' &&
+                !eligibilityFields.has(key) &&
+                value !== null &&
+                value !== undefined
+              ) {
+                sqlDetails[key] = value;
+              }
+            });
+          });
+
+          const mergedEtablissement: Record<string, unknown> = { ...etab };
+          Object.entries(sqlDetails).forEach(([key, value]) => {
+            const currentValue = mergedEtablissement[key];
+            if (
+              currentValue === null ||
+              currentValue === undefined ||
+              String(currentValue).trim() === ''
+            ) {
+              mergedEtablissement[key] = value;
+            }
+          });
 
           return {
-            ...etab,
-            ...(rehabilitationByCode.has(code)
-              ? { eligible_rehabilitation: rehabilitationByCode.get(code) }
+            ...mergedEtablissement,
+            ...(rehabilitationRow
+              ? { eligible_rehabilitation: rehabilitationRow.eligible_rehabilitation }
               : {}),
-            ...(reconstructionByCode.has(code)
-              ? { eligible_reconstruction: reconstructionByCode.get(code) }
+            ...(reconstructionRow
+              ? { eligible_reconstruction: reconstructionRow.eligible_reconstruction }
               : {}),
-            ...(extensionByCode.has(code)
-              ? { eligible_extension: extensionByCode.get(code) }
+            ...(extensionRow
+              ? { eligible_extension: extensionRow.eligible_extension }
               : {}),
-          };
+          } as Etablissement;
         });
       }
 

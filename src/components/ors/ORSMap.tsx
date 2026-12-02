@@ -468,7 +468,7 @@ const createVillageIconHtml = (color: string) =>
 function isEtabEligible(etab: Etablissement, categoryFilter: string): boolean {
   switch (categoryFilter) {
     case "extension":
-      return getExtensions(etab) > 0;
+      return isEligibilityFlagEnabled(etab.eligible_extension);
     case "reconstruction":
       return isEligibilityFlagEnabled(etab.eligible_reconstruction);
     case "rehabilitation":
@@ -838,7 +838,7 @@ export const ORSMap = ({
           useCustomPopup
             ? buildOrsPopup(etab, categoryFilter, type)
             : buildOrsPopup(etab, "aucune", type),
-        onClick: () => handleMarkerClick(etab),
+        onClick: () => handleMarkerClick({ ...etab, sigLevel: type === "lycee" ? 2 : 1 }),
         onMouseOver: () => showEtablissementInfo(etab),
         onMouseOut: () => clearHoveredEtablissement(),
       };
@@ -905,7 +905,7 @@ export const ORSMap = ({
         radius: 5,
         iconHtml: createEtablissementIconHtml(iconType, color, true),
         popupHtml: () => buildOrsPopup(etab, categoryFilter, type),
-        onClick: () => handleMarkerClick(etab),
+        onClick: () => handleMarkerClick({ ...etab, sigLevel: iconType === "lycee" ? 3 : iconType === "college" ? 2 : 1 }),
         onMouseOver: () => showEtablissementInfo(etab),
         onMouseOut: () => clearHoveredEtablissement(),
       };
@@ -1271,8 +1271,15 @@ export const ORSMap = ({
 
         <LayersControlPanelPortal hostRef={layerControlHostRef} />
         <LayersControl position="topright" collapsed={false}>
-          <LayersControl.BaseLayer checked name="DEFAULT">
+          <LayersControl.BaseLayer name="DEFAULT">
             <TileLayer attribution="© MEN/DPE" url="" maxZoom={24} />
+          </LayersControl.BaseLayer>
+          <LayersControl.BaseLayer checked name="OSM">
+            <TileLayer
+              attribution="&copy; OpenStreetMap contributors"
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              maxZoom={19}
+            />
           </LayersControl.BaseLayer>
           <LayersControl.BaseLayer name="IMAGERY">
             <TileLayer
@@ -1379,7 +1386,7 @@ export const ORSMap = ({
                         position={[etab.latitude!, etab.longitude!]}
                         icon={createEtablissementIcon(type, color)}
                         eventHandlers={{
-                          click: () => handleMarkerClick(etab),
+                          click: () => handleMarkerClick({ ...etab, sigLevel: type === "college" ? 2 : 3 }),
                           ...bindEtablissementHover(etab),
                         }}
                       />

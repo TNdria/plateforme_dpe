@@ -1,17 +1,13 @@
 import { useMemo } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
   AlertTriangle,
   Building2,
   MapPin,
-  Hammer,
-  Wrench,
-  PackagePlus,
   Sparkles,
 } from "lucide-react";
-import { Etablissement } from "@/hooks/useMapData";
+import type { Etablissement } from "@/hooks/useMapData";
 import type { VillageEligibleNouvelleCreationFeatureCollection } from "@/services/api";
 import type { NcAnalysis } from "./nouvelleCreation";
 
@@ -25,8 +21,17 @@ interface ORSAnalysisPanelProps {
   villagesEligiblesNouvelleCreation: VillageEligibleNouvelleCreationFeatureCollection;
 }
 
-const isEligibilityFlagEnabled = (value: unknown): boolean =>
-  value === true || value === 1 || value === "1" || value === "true";
+type EligibilityState = true | false | undefined;
+
+const getEligibilityState = (value: unknown): EligibilityState => {
+  if (value === true || value === 1 || value === "1" || value === "true") {
+    return true;
+  }
+  if (value === false || value === 0 || value === "0" || value === "false") {
+    return false;
+  }
+  return undefined;
+};
 
 export const ORSAnalysisPanel = ({
   type,
@@ -41,24 +46,27 @@ export const ORSAnalysisPanel = ({
       type === "primaire" ? primaires : type === "college" ? colleges : lycees;
     const total = targets.length;
 
-    const reconstruction = targets.filter((etab) =>
-      isEligibilityFlagEnabled(etab.eligible_reconstruction),
-    ).length;
+    const countByState = (value: (etab: Etablissement) => unknown) => {
+      let eligible = 0;
+      let nonEligible = 0;
+      let unknown = 0;
 
-    const rehabilitation = targets.filter((etab) =>
-      isEligibilityFlagEnabled(etab.eligible_rehabilitation),
-    ).length;
+      for (const etab of targets) {
+        const state = getEligibilityState(value(etab));
+        if (state === true) eligible += 1;
+        else if (state === false) nonEligible += 1;
+        else unknown += 1;
+      }
 
-    const extension = targets.filter((etab) =>
-      isEligibilityFlagEnabled(etab.eligible_extension),
-    ).length;
+      return { eligible, nonEligible, unknown };
+    };
 
     return {
       total,
       criteria: [
-        { key: "reconstruction", label: "Reconstruction", eligible: reconstruction },
-        { key: "rehabilitation", label: "Réhabilitation", eligible: rehabilitation },
-        { key: "extension", label: "Extension", eligible: extension },
+        { key: "reconstruction", label: "Reconstruction", ...countByState((etab) => etab.eligible_reconstruction) },
+        { key: "rehabilitation", label: "Réhabilitation", ...countByState((etab) => etab.eligible_rehabilitation) },
+        { key: "extension", label: "Extension", ...countByState((etab) => etab.eligible_extension) },
       ],
     };
   }, [type, primaires, colleges, lycees]);
@@ -94,15 +102,7 @@ export const ORSAnalysisPanel = ({
     total > 0 ? Math.round((value / total) * 100) : 0;
 
   return (
-    <Card className="shadow-sm">
-      <CardHeader className="py-3 px-4">
-        <CardTitle className="text-sm font-semibold flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-primary" />
-          Analyse d'éligibilité
-        </CardTitle>
-      </CardHeader>
-
-      <CardContent className="px-4 pb-4 pt-0 space-y-4">
+    <div className="space-y-4">
         {analysis.total > 0 && (
           <section className="space-y-3">
             <div className="flex items-center justify-between text-xs">
@@ -116,7 +116,6 @@ export const ORSAnalysisPanel = ({
             </div>
 
             {analysis.criteria.map((criterion) => {
-              const nonEligible = analysis.total - criterion.eligible;
               return (
                 <div key={criterion.key} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
@@ -133,7 +132,10 @@ export const ORSAnalysisPanel = ({
                   />
                   <div className="flex flex-wrap justify-between gap-x-3 text-[10px] text-muted-foreground">
                     <span>
-                      Non éligibles : {nonEligible.toLocaleString("fr-FR")}
+                      Non éligibles : {criterion.nonEligible.toLocaleString("fr-FR")}
+                    </span>
+                    <span>
+                      Non renseignés : {criterion.unknown.toLocaleString("fr-FR")}
                     </span>
                     <span>
                       Total : {analysis.total.toLocaleString("fr-FR")}
@@ -150,7 +152,7 @@ export const ORSAnalysisPanel = ({
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 text-foreground font-medium">
                 <MapPin className="w-3.5 h-3.5" />
-                Nouvelle Création (villages/points)
+                Nouvelle Création — candidats officiels (villages/points)
               </span>
               <Badge variant="secondary">
                 {ncCandidates.length.toLocaleString("fr-FR")}
@@ -173,7 +175,7 @@ export const ORSAnalysisPanel = ({
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-1.5 text-foreground font-medium">
                 <MapPin className="w-3.5 h-3.5" />
-                Analyse historique des villages
+                Analyse des villages de référence
               </span>
               <Badge variant="secondary">
                 {ncStats.villagesTotal.toLocaleString("fr-FR")}
@@ -184,7 +186,7 @@ export const ORSAnalysisPanel = ({
               <div className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 text-foreground">
                   <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                  Retenus par l’analyse historique
+                  Retenus par l’analyse de référence
                 </span>
                 <span className="font-semibold tabular-nums">
                   {ncStats.eligibles.toLocaleString("fr-FR")}
@@ -240,7 +242,6 @@ export const ORSAnalysisPanel = ({
             )}
           </section>
         )}
-      </CardContent>
-    </Card>
+    </div>
   );
 };

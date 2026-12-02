@@ -9,6 +9,7 @@ import {
 } from "@/components/ors/MapFilters";
 import { MapSearch } from "@/components/ors/MapSearch";
 import { ORSMap } from "@/components/ors/ORSMap";
+import { ZoneInfosORS } from "@/components/ors/ZoneInfosORS";
 import {
   ORS_COLORS,
   NIVEAU_MAIN_COLOR,
@@ -209,7 +210,16 @@ const getCoordinateLabel = (
 
   const latNumber = Number(latStr);
   const lngNumber = Number(lngStr);
-  if (Number.isNaN(latNumber) || Number.isNaN(lngNumber)) return "Non renseigné";
+  if (
+    !Number.isFinite(latNumber) ||
+    !Number.isFinite(lngNumber) ||
+    latNumber < -90 ||
+    latNumber > 90 ||
+    lngNumber < -180 ||
+    lngNumber > 180
+  ) {
+    return "Non renseigné";
+  }
 
   return `${latNumber.toFixed(6)}, ${lngNumber.toFixed(6)}`;
 };
@@ -262,6 +272,12 @@ const CATEGORY_FILTER_LABELS: Record<string, string> = {
   extension: "Extension",
   reconstruction: "Reconstruction",
   rehabilitation: "Réhabilitation",
+};
+
+const getEligibilityState = (value: unknown): boolean | undefined => {
+  if (value === true || value === 1 || value === "1" || value === "true") return true;
+  if (value === false || value === 0 || value === "0" || value === "false") return false;
+  return undefined;
 };
 
 function getLegendItems(niveau: OrsNiveau, categoryFilter: string): LegendItem[] {
@@ -594,18 +610,15 @@ const ORS = () => {
     return { total, publics, prives, refTotal, eligiblesReconstruction };
   }, [mainData, refData]);
 
-  const isEligibilityFlagEnabled = (value: unknown): boolean =>
-    value === true || value === 1 || value === "1" || value === "true";
-
   /** Helpers d'éligibilité communs aux filtres, récapitulatifs et exports. */
   const isEtabEligibleForCategory = useCallback((etab: Etablissement, cat: string): boolean => {
     switch (cat) {
       case "extension":
-        return isEligibilityFlagEnabled(etab.eligible_extension);
+        return getEligibilityState(etab.eligible_extension) === true;
       case "reconstruction":
-        return isEligibilityFlagEnabled(etab.eligible_reconstruction);
+        return getEligibilityState(etab.eligible_reconstruction) === true;
       case "rehabilitation":
-        return isEligibilityFlagEnabled(etab.eligible_rehabilitation);
+        return getEligibilityState(etab.eligible_rehabilitation) === true;
       default:
         return true;
     }
@@ -654,6 +667,7 @@ const ORS = () => {
         unitPlural: "villages/points",
         eligible: 0,
         nonEligible: 0,
+        unknown: 0,
         total: ncCandidateStats.total,
         correspondances: ncCandidateStats.correspondances,
         pointsProposes: ncCandidateStats.pointsProposes,
@@ -663,9 +677,14 @@ const ORS = () => {
     // --- Critères établissement ---
     let eligible = 0;
     let nonEligible = 0;
+    let unknown = 0;
+    const eligibilityKey = `eligible_${categoryFilter}` as const;
+
     for (const etab of mainData) {
-      if (isEtabEligibleForCategory(etab, categoryFilter)) eligible++;
-      else nonEligible++;
+      const state = getEligibilityState(etab[eligibilityKey]);
+      if (state === true) eligible += 1;
+      else if (state === false) nonEligible += 1;
+      else unknown += 1;
     }
 
     return {
@@ -674,7 +693,8 @@ const ORS = () => {
       unitPlural: meta.unitLabel,
       eligible,
       nonEligible,
-      total: eligible + nonEligible,
+      unknown,
+      total: mainData.length,
       correspondances: 0,
       pointsProposes: 0,
     };
@@ -684,7 +704,6 @@ const ORS = () => {
     ncCandidateStats,
     mainData,
     meta.unitLabel,
-    isEtabEligibleForCategory,
   ]);
 
   // ====================== DONNÉES D'EXPORT (selon le choix UNIQUEMENT) ======================
@@ -805,11 +824,15 @@ const ORS = () => {
   });
 
   const handleSearchSelect = useCallback((item: Etablissement) => {
-    if (item.latitude && item.longitude) {
-      setMapCenter([item.latitude, item.longitude]);
-      setMapZoom(14);
-      setSelectedEtablissement(item);
+    // Une coordonnée égale à 0 est valide : ne pas utiliser un test de vérité.
+    if (getCoordinateLabel(item) === "Non renseigné") {
+      toast.error("Les coordonnées de cet établissement sont absentes ou invalides");
+      return;
     }
+
+    setMapCenter([Number(item.latitude), Number(item.longitude)]);
+    setMapZoom(14);
+    setSelectedEtablissement(item);
   }, []);
 
   const handleVillageSearchSelect = useCallback((village: Village) => {
@@ -960,39 +983,6 @@ const ORS = () => {
     ciscoLabel,
     downloadFormat,
   ]);
-
-  const eligibleReconstructionBadge = (value: boolean | undefined) =>
-    value ? (
-      <Badge variant="outline" className="gap-1 text-emerald-600 border-emerald-600">
-        <CheckCircle className="w-3 h-3" /> OUI
-      </Badge>
-    ) : (
-      <Badge variant="destructive" className="gap-1">
-        <XCircle className="w-3 h-3" /> NON
-      </Badge>
-    );
-
-  const InfoRow = ({
-    icon,
-    label,
-    value,
-    isBadge = false,
-    className,
-  }: {
-    icon: React.ReactNode;
-    label: string;
-    value: React.ReactNode;
-    isBadge?: boolean;
-    className?: string;
-  }) => (
-    <div className={cn("rounded-md border bg-muted/20 p-2", className)}>
-      <div className="flex items-center gap-1.5 text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
-        {icon}
-        {label}
-      </div>
-      <div className={cn("mt-1 text-xs font-medium", isBadge && "flex")}>{value}</div>
-    </div>
-  );
 
   return (
     <div className="h-[calc(100vh-4rem)] flex flex-col w-full overflow-hidden bg-muted/20">
@@ -1169,6 +1159,11 @@ const ORS = () => {
                       <span className="tabular-nums" style={{ color: ORS_COLORS.nonEligible }}>
                         {categoryRecap.nonEligible.toLocaleString("fr-FR")} non éligibles
                       </span>
+                      {categoryRecap.unknown > 0 && (
+                        <span className="tabular-nums text-muted-foreground">
+                          {categoryRecap.unknown.toLocaleString("fr-FR")} non renseignés
+                        </span>
+                      )}
                     </>
                   )}
                 </div>
@@ -1854,168 +1849,15 @@ const ORS = () => {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!selectedEtablissement} onOpenChange={() => setSelectedEtablissement(null)}>
-        <DialogContent className="max-w-2xl p-3 sm:p-4">
-          <DialogHeader className="pb-2">
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <SchoolLevelIcon level={niveau} className="w-4 h-4 text-primary" />
-              {selectedEtablissement?.NOM_ETAB || "Établissement"}
-            </DialogTitle>
-          </DialogHeader>
-          {selectedEtablissement && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 rounded-md border border-primary/15 bg-primary/5 px-2.5 py-2">
-                <div className="min-w-0">
-                  <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
-                    Code
-                  </div>
-                  <div className="truncate text-sm font-semibold text-foreground">
-                    {selectedEtablissement.CODE_ETAB || "Non renseigné"}
-                  </div>
-                </div>
-                <Badge
-                  variant={
-                    normalizeSectorValue(selectedEtablissement.SECTEUR) === 1
-                      ? "secondary"
-                      : "default"
-                  }
-                  className="shrink-0 whitespace-nowrap text-[10px]"
-                >
-                  {getSectorLabel(selectedEtablissement.SECTEUR)}
-                </Badge>
-              </div>
-
-              <Card className="border-0 shadow-none">
-                <CardContent className="p-0">
-                  <div className="grid gap-2 md:grid-cols-2">
-                    {selectedEtablissement.COMMUNE ? (
-                      <InfoRow
-                        icon={<MapPin className="w-3.5 h-3.5 text-muted-foreground" />}
-                        label="Commune"
-                        value={selectedEtablissement.COMMUNE}
-                      />
-                    ) : null}
-                    {selectedEtablissement.FOKONTANY ? (
-                      <InfoRow
-                        icon={<MapPin className="w-3.5 h-3.5 text-muted-foreground" />}
-                        label="Fokontany"
-                        value={selectedEtablissement.FOKONTANY}
-                      />
-                    ) : null}
-                    {selectedEtablissement.effectifs !== null &&
-                    selectedEtablissement.effectifs !== undefined &&
-                    String(selectedEtablissement.effectifs) !== "" ? (
-                      <InfoRow
-                        icon={<Users className="w-3.5 h-3.5 text-muted-foreground" />}
-                        label="Effectif total"
-                        value={String(selectedEtablissement.effectifs)}
-                      />
-                    ) : null}
-                    {selectedEtablissement.eff_t5 !== null &&
-                    selectedEtablissement.eff_t5 !== undefined &&
-                    String(selectedEtablissement.eff_t5) !== "" ? (
-                      <InfoRow
-                        icon={<Users className="w-3.5 h-3.5 text-muted-foreground" />}
-                        label="Effectif T5"
-                        value={String(selectedEtablissement.eff_t5)}
-                      />
-                    ) : null}
-                    {selectedEtablissement.eff_2024 !== null &&
-                    selectedEtablissement.eff_2024 !== undefined &&
-                    String(selectedEtablissement.eff_2024) !== "" ? (
-                      <InfoRow
-                        icon={<Users className="w-3.5 h-3.5 text-muted-foreground" />}
-                        label="Effectif 2024"
-                        value={String(selectedEtablissement.eff_2024)}
-                      />
-                    ) : null}
-                    {selectedEtablissement.sdc_be !== null &&
-                    selectedEtablissement.sdc_be !== undefined &&
-                    String(selectedEtablissement.sdc_be) !== "" ? (
-                      <InfoRow
-                        icon={<CheckCircle className="w-3.5 h-3.5 text-emerald-600" />}
-                        label="Salles bonnes"
-                        value={String(selectedEtablissement.sdc_be)}
-                      />
-                    ) : null}
-                    {selectedEtablissement.sdc_me !== null &&
-                    selectedEtablissement.sdc_me !== undefined &&
-                    String(selectedEtablissement.sdc_me) !== "" ? (
-                      <InfoRow
-                        icon={<AlertTriangle className="w-3.5 h-3.5 text-rose-600" />}
-                        label="Salles dégradées"
-                        value={String(selectedEtablissement.sdc_me)}
-                      />
-                    ) : null}
-                    {selectedEtablissement.sdc_requis !== null &&
-                    selectedEtablissement.sdc_requis !== undefined &&
-                    String(selectedEtablissement.sdc_requis) !== "" ? (
-                      <InfoRow
-                        icon={<XCircle className="w-3.5 h-3.5 text-muted-foreground" />}
-                        label="Salles requises"
-                        value={String(selectedEtablissement.sdc_requis)}
-                      />
-                    ) : null}
-                    {selectedEtablissement.places !== null &&
-                    selectedEtablissement.places !== undefined &&
-                    String(selectedEtablissement.places) !== "" ? (
-                      <InfoRow
-                        icon={<Users className="w-3.5 h-3.5 text-muted-foreground" />}
-                        label="Places"
-                        value={String(selectedEtablissement.places)}
-                      />
-                    ) : null}
-
-                    {selectedEtablissement.eligible_extension !== null &&
-                    selectedEtablissement.eligible_extension !== undefined ? (
-                      <InfoRow
-                        icon={<Building2 className="w-3.5 h-3.5 text-blue-600" />}
-                        label="Extension"
-                        value={eligibleReconstructionBadge(
-                          isEligibilityFlagEnabled(selectedEtablissement.eligible_extension),
-                        )}
-                        isBadge
-                      />
-                    ) : null}
-                    {selectedEtablissement.eligible_reconstruction !== null &&
-                    selectedEtablissement.eligible_reconstruction !== undefined ? (
-                      <InfoRow
-                        icon={<Building2 className="w-3.5 h-3.5 text-rose-600" />}
-                        label="Reconstruction"
-                        value={eligibleReconstructionBadge(
-                          isEligibilityFlagEnabled(selectedEtablissement.eligible_reconstruction),
-                        )}
-                        isBadge
-                      />
-                    ) : null}
-                    {selectedEtablissement.eligible_rehabilitation !== null &&
-                    selectedEtablissement.eligible_rehabilitation !== undefined ? (
-                      <InfoRow
-                        icon={<AlertTriangle className="w-3.5 h-3.5 text-amber-600" />}
-                        label="Réhabilitation"
-                        value={
-                          eligibleReconstructionBadge(
-                            isEligibilityFlagEnabled(selectedEtablissement.eligible_rehabilitation),
-                          )
-                        }
-                        isBadge
-                      />
-                    ) : null}
-                    {getCoordinateLabel(selectedEtablissement) !== "Non renseigné" ? (
-                      <InfoRow
-                        icon={<MapPin className="w-3.5 h-3.5 text-muted-foreground" />}
-                        label="Coordonnées"
-                        value={getCoordinateLabel(selectedEtablissement)}
-                        className="md:col-span-2"
-                      />
-                    ) : null}
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ZoneInfosORS
+        open={!!selectedEtablissement}
+        onOpenChange={(open) => {
+          if (!open) setSelectedEtablissement(null);
+        }}
+        etablissement={selectedEtablissement}
+        niveau={niveau}
+        niveauLabel={meta.label}
+      />
 
       <VillageAnalysisDialog
         result={analysisResult}

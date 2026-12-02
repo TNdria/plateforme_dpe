@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -21,31 +21,29 @@ import {
   AlertTriangle,
   TrendingUp,
   Layers,
-  GraduationCap,
-  School,
-  BookOpen,
   RefreshCw,
   Database,
   Info,
-  Users,
-  Armchair,
-  Library,
   Download,
   FileSpreadsheet,
   FileText,
   Calculator,
   Search,
 } from "lucide-react";
+import { EnseignantsIcon, TablesBancsIcon, ManuelsIcon } from "@/components/BesoinsCategoryIcon";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { besoinsApi, donneesApi, type Dren, type Cisco, type Zap } from "@/services/api";
 import { notify } from "@/contexts/NotificationsContext";
 import { toast } from "sonner";
 import DataTable from "@/components/donnees/DataTable";
 import {
-  DEFAULT_SCHOOL_YEAR,
+  FIRST_SCHOOL_YEAR,
+  LATEST_SCHOOL_YEAR,
   SCHOOL_YEARS,
   formatAnneeScolaire,
 } from "@/utils/anneeScolaire";
+import { SchoolLevelIcon } from "@/components/SchoolLevelIcon";
+import { getEtablissementIconColor } from "@/lib/etablissementIcons";
 // Normes officielles centralisées (horaires, utilisation SDC), colocalisées
 // avec ce module dans components/besoins/, comme les autres modules.
 import {
@@ -80,7 +78,6 @@ const NIVEAU_META: Record<
   Niveau,
   {
     label: string;
-    icon: any;
     badgeBg: string;
     badgeText: string;
     activeBg: string;
@@ -90,7 +87,6 @@ const NIVEAU_META: Record<
 > = {
   prescolaire: {
     label: "Préscolaire",
-    icon: BookOpen,
     badgeBg: "bg-amber-600",
     badgeText: "text-white",
     activeBg: "bg-amber-600",
@@ -99,7 +95,6 @@ const NIVEAU_META: Record<
   },
   primaire: {
     label: "Primaire",
-    icon: BookOpen,
     badgeBg: "bg-emerald-600",
     badgeText: "text-white",
     activeBg: "bg-emerald-600",
@@ -108,7 +103,6 @@ const NIVEAU_META: Record<
   },
   college: {
     label: "Collège",
-    icon: School,
     badgeBg: "bg-blue-600",
     badgeText: "text-white",
     activeBg: "bg-blue-600",
@@ -117,7 +111,6 @@ const NIVEAU_META: Record<
   },
   lycee: {
     label: "Lycée",
-    icon: GraduationCap,
     badgeBg: "bg-violet-600",
     badgeText: "text-white",
     activeBg: "bg-violet-600",
@@ -147,8 +140,24 @@ const pickNumRaw = (row: any, keys: string[]): number | null => {
   return null;
 };
 
-const NORME_ELEVE_PRESCO = 25; // norme élève par salle de classe — préscolaire
+const NORME_ELEVE_PRESCO = 25; // élèves max. par classe pédagogique (= 1 enseignant) — préscolaire
 const NORME_ELEVE_PRIMAIRE = 50; // norme élève par salle de classe — primaire
+
+/* ───────── Année scolaire (dynamique) ───────── */
+
+/**
+ * Convention du module : `annee` = année de FIN de l'année scolaire, valeur
+ * attendue par l'API (2025 ⇒ année scolaire 2024-2025).
+ * L'année courante est calculée à partir de la date du jour : à partir du mois
+ * de rentrée (MOIS_RENTREE_SCOLAIRE, 0 = janvier … 9 = octobre) on est déjà
+ * dans l'année scolaire qui se termine l'année civile suivante.
+ */
+const MOIS_RENTREE_SCOLAIRE = 9; // octobre — à ajuster si la rentrée change
+const NB_ANNEES_PROPOSEES = 6; // nombre d'années proposées dans le filtre
+const NB_REPLI_ANNEE_INITIALE = 3; // reculs max. si l'année courante n'a pas encore de données
+
+const getAnneeScolaireCourante = (date: Date = new Date()): number =>
+  date.getMonth() >= MOIS_RENTREE_SCOLAIRE ? date.getFullYear() + 1 : date.getFullYear();
 
 /**
  * Test générique à deux niveaux combinables (Test n°1 : T1-T2 ; Test n°4 :
@@ -215,13 +224,22 @@ const getGroupePeda = (row: any): number => {
 };
 
 /**
- * Groupe pédagogique préscolaire = effectif / 25 (une classe pédagogique
- * correspond à un enseignant).
+ * Groupe pédagogique préscolaire (GpT) — règle de calcul explicite :
+ *  1. Effectif préscolaire = PS + MS + GS (effectif total de l'établissement).
+ *  2. Une classe pédagogique accueille au plus NORME_ELEVE_PRESCO élèves (25)
+ *     et correspond à 1 enseignant.
+ *  3. GpT = arrondi supérieur de (effectif / 25) ; effectif nul → 0 classe.
+ * Contrairement au primaire, il n'y a ni test multigrade ni absorption des
+ * petits restes : tout reste > 0 ouvre une classe supplémentaire.
+ * Déclinaisons : enseignants = GpT ; salles = computeRequisSdcFromGroupe
+ * (rural : 1 salle par classe, urbain : 1 salle pour 2 classes) ;
+ * tables-bancs = effectif (rural) ou salles × 25 (urbain) ;
+ * manuels = ceil(effectif / 2).
  */
-const getGroupePedaPresco = (row: any): number => {
-  const eff = getEffectifs(row);
-  return Math.ceil((eff || 0) / NORME_ELEVE_PRESCO);
-};
+const computeGroupesPresco = (effectif: number): number =>
+  effectif > 0 ? Math.ceil(effectif / NORME_ELEVE_PRESCO) : 0;
+
+const getGroupePedaPresco = (row: any): number => computeGroupesPresco(getEffectifs(row));
 
 /* ───────── Scénario de vérification / traçabilité du calcul ───────── */
 
@@ -397,32 +415,7 @@ const GroupePedaTraceContent = ({ exp }: { exp: ExplicationGroupePeda }) => (
       ))}
     </div>
 
-    <div className="space-y-3">
-      {exp.etapes.map((etape, i) => (
-        <div key={i} className="rounded-xl border p-3 space-y-1.5">
-          <div className="font-semibold text-sm">{etape.titre}</div>
-          {etape.valeurs.length > 0 && (
-            <ul className="text-sm text-muted-foreground space-y-0.5 list-disc list-inside">
-              {etape.valeurs.map((v, j) => (
-                <li key={j}>
-                  <span className="font-medium text-foreground">{v.label} :</span> {v.valeur}
-                </li>
-              ))}
-            </ul>
-          )}
-          {etape.condition && (
-            <div className="text-xs text-muted-foreground italic">{etape.condition}</div>
-          )}
-          <div className="text-sm font-medium">{etape.resultat}</div>
-          {etape.avertissement && (
-            <div className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 rounded-md p-2 mt-1">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-              <span>{etape.avertissement}</span>
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
+    <EtapesVerificationList etapes={exp.etapes} />
 
     <div className="rounded-xl border-2 border-primary/30 bg-primary/5 p-4 text-center">
       <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-1">
@@ -437,6 +430,178 @@ const GroupePedaTraceContent = ({ exp }: { exp: ExplicationGroupePeda }) => (
 );
 
 /* ─────────────────────────────────────────────────────────────────── */
+
+/**
+ * Liste des étapes d'une trace de vérification (partagée primaire / préscolaire).
+ */
+const EtapesVerificationList = ({ etapes }: { etapes: EtapeVerification[] }) => (
+  <div className="space-y-3">
+    {etapes.map((etape, i) => (
+      <div key={i} className="rounded-xl border p-3 space-y-1.5">
+        <div className="font-semibold text-sm">{etape.titre}</div>
+        {etape.valeurs.length > 0 && (
+          <ul className="text-sm text-muted-foreground space-y-0.5 list-disc list-inside">
+            {etape.valeurs.map((v, j) => (
+              <li key={j}>
+                <span className="font-medium text-foreground">{v.label} :</span> {v.valeur}
+              </li>
+            ))}
+          </ul>
+        )}
+        {etape.condition && (
+          <div className="text-xs text-muted-foreground italic">{etape.condition}</div>
+        )}
+        <div className="text-sm font-medium">{etape.resultat}</div>
+        {etape.avertissement && (
+          <div className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 rounded-md p-2 mt-1">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+            <span>{etape.avertissement}</span>
+          </div>
+        )}
+      </div>
+    ))}
+  </div>
+);
+
+/* ───────── Vérification du calcul préscolaire ───────── */
+
+type ExplicationPresco = {
+  ps: number;
+  ms: number;
+  gs: number;
+  effTotal: number;
+  etapes: EtapeVerification[];
+  gpT: number;
+};
+
+/**
+ * Version « traçable » du calcul préscolaire (getGroupePedaPresco) : mêmes
+ * formules, avec le détail de chaque étape pour l'utilisateur.
+ * `rural` (optionnel) : zone de l'établissement ; s'il est omis (saisie
+ * manuelle), les deux cas rural / urbain sont indiqués.
+ */
+const explainGroupePedaPresco = (row: any, rural?: boolean): ExplicationPresco => {
+  const ps = pickNumRaw(row, ["EFF_PS", "eff_ps"]) || 0;
+  const ms = pickNumRaw(row, ["EFF_MS", "eff_ms"]) || 0;
+  const gs = pickNumRaw(row, ["EFF_GS", "eff_gs"]) || 0;
+  const sommeSections = ps + ms + gs;
+  const effTotal = getEffectifs(row) || 0;
+
+  const etapes: EtapeVerification[] = [];
+
+  // Étape 1 — effectif retenu
+  const etapeEffectif: EtapeVerification = {
+    titre: "Étape 1 — Effectif préscolaire",
+    valeurs: [
+      { label: "PS", valeur: `${ps} élève(s)` },
+      { label: "MS", valeur: `${ms} élève(s)` },
+      { label: "GS", valeur: `${gs} élève(s)` },
+    ],
+    condition: "Effectif retenu = effectif total de l'établissement (PS + MS + GS).",
+    resultat:
+      effTotal === sommeSections
+        ? `Effectif = ${ps} (PS) + ${ms} (MS) + ${gs} (GS) = ${effTotal} élève(s)`
+        : `Effectif retenu = ${effTotal} élève(s) (effectif total de l'établissement)`,
+  };
+  if (effTotal !== sommeSections) {
+    etapeEffectif.avertissement = `L'effectif total (${effTotal}) diffère de PS + MS + GS (${sommeSections}) : le calcul utilise l'effectif total — à vérifier dans les données source.`;
+  }
+  etapes.push(etapeEffectif);
+
+  // Étape 2 — classes pédagogiques (= enseignants)
+  const gpT = computeGroupesPresco(effTotal);
+  const pleines = Math.floor(effTotal / NORME_ELEVE_PRESCO);
+  const reste = effTotal % NORME_ELEVE_PRESCO;
+  const extra = reste > 0 ? 1 : 0;
+  etapes.push({
+    titre: "Étape 2 — Classes pédagogiques",
+    valeurs: [
+      {
+        label: "Norme",
+        valeur: `${NORME_ELEVE_PRESCO} élèves maximum par classe pédagogique (1 enseignant par classe)`,
+      },
+      {
+        label: "Effectif",
+        valeur: `${effTotal} élève(s) → ${pleines} classe(s) pleine(s) de ${NORME_ELEVE_PRESCO}, reste ${reste}`,
+      },
+    ],
+    condition:
+      reste > 0
+        ? `Reste ${reste} > 0 → +1 classe (arrondi supérieur ; pas d'absorption du reste au préscolaire).`
+        : "Reste = 0 → aucune classe supplémentaire.",
+    resultat: `GpT = ${pleines} + ${extra} = ${gpT} classe(s) pédagogique(s)`,
+  });
+
+  // Étape 3 — salles de classe
+  const sallesRurale = computeRequisSdcFromGroupe(gpT, true);
+  const sallesUrbaine = computeRequisSdcFromGroupe(gpT, false);
+  etapes.push({
+    titre: "Étape 3 — Salles de classe requises",
+    valeurs: [
+      { label: "Zone rurale", valeur: `1 salle par classe → ${sallesRurale} salle(s)` },
+      {
+        label: "Zone urbaine",
+        valeur: `double vacation, 1 salle pour 2 classes → ${gpT} ÷ 2 arrondi sup. = ${sallesUrbaine} salle(s)`,
+      },
+    ],
+    condition:
+      rural === undefined
+        ? "Zone de l'établissement non précisée : les deux cas sont indiqués."
+        : `Zone de l'établissement : ${rural ? "rurale" : "urbaine"}.`,
+    resultat:
+      rural === undefined
+        ? `Salles requises = ${sallesRurale} (rural) ou ${sallesUrbaine} (urbain)`
+        : `Salles requises = ${rural ? sallesRurale : sallesUrbaine}`,
+  });
+
+  // Étape 4 — autres besoins dérivés
+  const tbUrbain = sallesUrbaine * NORME_ELEVE_PRESCO;
+  const manuels = Math.ceil(effTotal / 2);
+  etapes.push({
+    titre: "Étape 4 — Autres besoins dérivés",
+    valeurs: [
+      { label: "Enseignants", valeur: `1 par classe pédagogique → ${gpT}` },
+      {
+        label: "Tables-bancs",
+        valeur: `rural : effectif = ${effTotal} places ; urbain : ${sallesUrbaine} salle(s) × ${NORME_ELEVE_PRESCO} = ${tbUrbain} places`,
+      },
+      { label: "Manuels", valeur: `1 pour 2 élèves → ${effTotal} ÷ 2 arrondi sup. = ${manuels}` },
+    ],
+    resultat: `Enseignants = ${gpT} · Manuels = ${manuels}`,
+  });
+
+  return { ps, ms, gs, effTotal, etapes, gpT };
+};
+
+const GroupePedaPrescoTraceContent = ({ exp }: { exp: ExplicationPresco }) => (
+  <div className="flex-1 overflow-y-auto space-y-4 px-1">
+    <div className="grid grid-cols-3 gap-2 text-center">
+      {[
+        ["PS", exp.ps],
+        ["MS", exp.ms],
+        ["GS", exp.gs],
+      ].map(([label, val]) => (
+        <div key={label as string} className="rounded-lg border p-2">
+          <div className="text-[11px] uppercase text-muted-foreground font-semibold">{label}</div>
+          <div className="text-lg font-bold tabular-nums">{formatNumber(Number(val))}</div>
+        </div>
+      ))}
+    </div>
+
+    <EtapesVerificationList etapes={exp.etapes} />
+
+    <div className="rounded-xl border-2 border-primary/30 bg-primary/5 p-4 text-center">
+      <div className="text-xs uppercase tracking-wider text-muted-foreground font-semibold mb-1">
+        Groupe pédagogique total (GpT)
+      </div>
+      <div className="text-3xl font-bold text-primary tabular-nums">{formatNumber(exp.gpT)}</div>
+      <div className="text-xs text-muted-foreground mt-1">
+        = {formatNumber(exp.gpT)} enseignant(s) requis (1 par classe de {NORME_ELEVE_PRESCO} élèves
+        maximum)
+      </div>
+    </div>
+  </div>
+);
 
 /**
  * Requis en salles de classe à partir du groupe pédagogique :
@@ -794,7 +959,7 @@ const CATEGORIES: CategorieDef[] = [
     id: "enseignants",
     label: "Besoins en enseignants",
     shortLabel: "Enseignants",
-    icon: Users,
+    icon: EnseignantsIcon,
     unit: "enseignants",
     computeRequis: (eff: number, niv: Niveau, row?: any) =>
       niv === "primaire"
@@ -809,7 +974,7 @@ const CATEGORIES: CategorieDef[] = [
     id: "tb",
     label: "Besoins en tables-bancs (places assises)",
     shortLabel: "Tables-bancs",
-    icon: Armchair,
+    icon: TablesBancsIcon,
     unit: "places",
     computeRequis: (eff: number, niv: Niveau, row?: any) => {
       if (niv === "primaire") {
@@ -832,7 +997,7 @@ const CATEGORIES: CategorieDef[] = [
     id: "manuels",
     label: "Besoins en manuels",
     shortLabel: "Manuels",
-    icon: Library,
+    icon: ManuelsIcon,
     unit: "manuels",
     computeRequis: (eff: number, niv: Niveau) => {
       // Un manuel pour 2 élèves — uniquement préscolaire et primaire
@@ -842,6 +1007,17 @@ const CATEGORIES: CategorieDef[] = [
     },
   },
 ];
+
+const CATEGORY_TAB_STYLES: Record<Categorie, string> = {
+  salles:
+    "bg-primary/10 text-primary hover:bg-primary/15 data-[state=active]:bg-primary data-[state=active]:text-white",
+  enseignants:
+    "bg-blue-500/10 text-blue-700 dark:text-blue-300 hover:bg-blue-500/15 data-[state=active]:bg-blue-700 data-[state=active]:text-white",
+  tb:
+    "bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 data-[state=active]:bg-amber-700 data-[state=active]:text-white",
+  manuels:
+    "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 data-[state=active]:bg-emerald-700 data-[state=active]:text-white",
+};
 
 const getCodeEtab = (row: any): string => String(row?.CODE_ETAB ?? row?.code_etab ?? "").trim();
 
@@ -958,7 +1134,6 @@ const Besoins = () => {
       : "primaire"
   ) as Niveau;
   const meta = NIVEAU_META[niveau];
-  const NiveauIcon = meta.icon;
 
   const { user } = useAuth();
   const userDren = useMemo(() => {
@@ -976,8 +1151,26 @@ const Besoins = () => {
   const [drens, setDrens] = useState<Dren[]>([]);
   const [ciscos, setCiscos] = useState<Cisco[]>([]);
   const [zaps, setZaps] = useState<Zap[]>([]);
-  const [annee, setAnnee] = useState<number>(DEFAULT_SCHOOL_YEAR); // Année par défaut
+  const anneeCourante = useMemo(
+    () => Math.min(LATEST_SCHOOL_YEAR, Math.max(FIRST_SCHOOL_YEAR, getAnneeScolaireCourante())),
+    [],
+  );
+  const anneesProposees = useMemo(
+    () => SCHOOL_YEARS
+      .filter((year) => year >= FIRST_SCHOOL_YEAR && year <= anneeCourante)
+      .sort((a, b) => b - a)
+      .slice(0, NB_ANNEES_PROPOSEES),
+    [anneeCourante],
+  );
+  const [annee, setAnnee] = useState<number>(anneeCourante);
   const [selectedSecteur, setSelectedSecteur] = useState("2");
+  // Le secteur n'est utilisé que par fetchData (préscolaire) : on le lit via une
+  // ref pour ne pas recréer fetchData — sinon l'effet de chargement initial se
+  // relançait à chaque changement de secteur et réinitialisait filtres + année.
+  const secteurRef = useRef(selectedSecteur);
+  useEffect(() => {
+    secteurRef.current = selectedSecteur;
+  }, [selectedSecteur]);
   const [codeDren, setCodeDren] = useState<string>(drenLocked ? String(userDren) : "0");
   const [codeCisco, setCodeCisco] = useState<string>(ciscoLocked ? String(userCisco) : "0");
   const [codeZap, setCodeZap] = useState<string>("0");
@@ -994,6 +1187,9 @@ const Besoins = () => {
     [niveau],
   );
   const activeCat = availableCategories.find((c) => c.id === categorie) ?? availableCategories[0];
+  const ActiveCategoryIcon = ({ className }: { className?: string }) => (
+    <SchoolLevelIcon level={niveau} className={cn("w-6 h-6", className)} />
+  );
   const [showExportModal, setShowExportModal] = useState(false);
   const [verifRow, setVerifRow] = useState<any | null>(null);
   const [showVerifModal, setShowVerifModal] = useState(false);
@@ -1005,6 +1201,9 @@ const Besoins = () => {
   const [verifT3, setVerifT3] = useState("0");
   const [verifT4, setVerifT4] = useState("0");
   const [verifT5, setVerifT5] = useState("0");
+  const [verifPs, setVerifPs] = useState("0");
+  const [verifMs, setVerifMs] = useState("0");
+  const [verifGs, setVerifGs] = useState("0");
   const [verif6e, setVerif6e] = useState("0");
   const [verif5e, setVerif5e] = useState("0");
   const [verif4e, setVerif4e] = useState("0");
@@ -1036,10 +1235,13 @@ const Besoins = () => {
       cd: number,
       cc: number,
       cz: number,
-      an: number = DEFAULT_SCHOOL_YEAR,
-      opts: { silent?: boolean; force?: boolean } = {},
-    ) => {
-      const cacheKey = `${niveau}:${cd}:${cc}:${cz}:${an}`;
+      an: number,
+      opts: { silent?: boolean; force?: boolean; quietEmpty?: boolean; secteur?: string } = {},
+    ): Promise<any[] | null> => {
+      const secteur = opts.secteur ?? secteurRef.current;
+      // Le secteur n'est envoyé à l'API que pour le préscolaire : il fait donc
+      // partie de la clé de cache pour ce niveau uniquement.
+      const cacheKey = `${niveau}:${cd}:${cc}:${cz}:${an}${niveau === "prescolaire" ? `:${secteur}` : ""}`;
 
       // force=true (Appliquer / Reset) → recharge toujours pour l'année demandée
       if (!opts.force && besoinsCache.has(cacheKey)) {
@@ -1055,7 +1257,7 @@ const Besoins = () => {
         if (niveau === "prescolaire") {
           // L'API Besoins ne fournit pas encore de niveau N0 : calculer les
           // besoins à partir des données préscolaires retournées par Données.
-          res = await donneesApi.getEtabN0(cd, cc, 0, cz, Number(selectedSecteur), an);
+          res = await donneesApi.getEtabN0(cd, cc, 0, cz, Number(secteur), an);
         } else if (niveau === "primaire") {
           res = await besoinsApi.getBesoinsN1(cd, cc, cz, an);
         } else if (niveau === "college") {
@@ -1073,14 +1275,14 @@ const Besoins = () => {
         if (!opts.silent && deduped.length > 0) {
           notify({
             title: `Données chargées avec succès`,
-            message: `${formatNumber(deduped.length)} établissements analysés pour l'année ${an - 1}-${an}`,
+            message: `${formatNumber(deduped.length)} établissements analysés pour l'année ${formatAnneeScolaire(an)}`,
             type: "success",
             silent: false,
           });
-        } else if (deduped.length === 0) {
+        } else if (deduped.length === 0 && !opts.quietEmpty) {
           notify({
             title: "Aucune donnée trouvée",
-            message: `Aucun établissement trouvé pour les filtres sélectionnés (${an - 1}-${an}).`,
+            message: `Aucun établissement trouvé pour les filtres sélectionnés (${formatAnneeScolaire(an)}).`,
             type: "warning",
           });
         }
@@ -1094,12 +1296,57 @@ const Besoins = () => {
           type: "error",
         });
         setData([]);
-        return [];
+        return null;
       } finally {
         setLoading(false);
       }
     },
-    [niveau, meta.label, selectedSecteur],
+    [niveau, meta.label],
+  );
+
+  /* Charge l'année scolaire courante ; si l'API n'a encore aucune donnée pour
+   * cette année (collecte en cours), recule d'une année à la fois
+   * (NB_REPLI_ANNEE_INITIALE au maximum). Retourne l'année finalement chargée. */
+  const chargerAnneeParDefaut = useCallback(
+    async (
+      cd: number,
+      cc: number,
+      opts: {
+        silent?: boolean;
+        force?: boolean;
+        secteur?: string;
+        shouldStop?: () => boolean;
+      } = {},
+    ) => {
+      const { shouldStop, ...fetchOpts } = opts;
+      let an = anneeCourante;
+      setAnnee(an);
+      let rows = await fetchData(cd, cc, 0, an, { ...fetchOpts, quietEmpty: true });
+
+      for (
+        let i = 0;
+        i < NB_REPLI_ANNEE_INITIALE &&
+        an > FIRST_SCHOOL_YEAR &&
+        rows !== null &&
+        rows.length === 0 &&
+        !shouldStop?.();
+        i++
+      ) {
+        an -= 1;
+        setAnnee(an);
+        rows = await fetchData(cd, cc, 0, an, { ...fetchOpts, quietEmpty: true });
+      }
+
+      if (rows !== null && rows.length === 0 && !shouldStop?.()) {
+        notify({
+          title: "Aucune donnée trouvée",
+          message: `Aucun établissement trouvé pour les filtres sélectionnés (${formatAnneeScolaire(an)}).`,
+          type: "warning",
+        });
+      }
+      return an;
+    },
+    [anneeCourante, fetchData],
   );
 
   /* Chargement initial */
@@ -1122,7 +1369,7 @@ const Besoins = () => {
       setCodeCisco(String(initialCisco));
       setCodeZap("0");
       setZaps([]);
-      setAnnee(DEFAULT_SCHOOL_YEAR); // Année par défaut
+      // L'année scolaire est positionnée par chargerAnneeParDefaut (ci-dessous).
 
       if (drenLocked) {
         try {
@@ -1135,14 +1382,17 @@ const Besoins = () => {
         setCiscos([]);
       }
 
-      // Chargement initial des données avec l'année
-      await fetchData(initialDren, initialCisco, 0, DEFAULT_SCHOOL_YEAR, { silent: true });
+      // Chargement initial : année scolaire courante (avec repli si pas de données)
+      await chargerAnneeParDefaut(initialDren, initialCisco, {
+        silent: true,
+        shouldStop: () => cancelled,
+      });
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [niveau, drenLocked, ciscoLocked, userDren, userCisco, fetchData]);
+  }, [niveau, drenLocked, ciscoLocked, userDren, userCisco, chargerAnneeParDefaut]);
 
   // Le rechargement des données ne part plus automatiquement à chaque
   // changement de filtre (DREN/CISCO/ZAP/Année) : cela provoquait un
@@ -1268,11 +1518,11 @@ const Besoins = () => {
     setCiscos([]);
     setZaps([]);
 
-    setAnnee(DEFAULT_SCHOOL_YEAR);
+    setAnnee(anneeCourante);
     setSelectedSecteur("2");
     setIsFilterDirty(false);
 
-    fetchData(0, 0, 0, DEFAULT_SCHOOL_YEAR, { force: true });
+    chargerAnneeParDefaut(0, 0, { force: true, secteur: "2" });
     setTimeout(() => setIsResetting(false), 0);
   };
 
@@ -1287,7 +1537,12 @@ const Besoins = () => {
       const t3 = pickNumRaw(row, ["EFF_T3", "eff_t3"]) || 0;
       const t4 = pickNumRaw(row, ["EFF_T4", "eff_t4"]) || 0;
       const t5 = pickNumRaw(row, ["EFF_T5", "eff_t5"]) || 0;
-      const classePeda = getGroupePeda(row);
+      const classePeda =
+        niveau === "primaire"
+          ? getGroupePeda(row)
+          : niveau === "prescolaire"
+            ? getGroupePedaPresco(row)
+            : 0;
 
       // Préscolaire —
       const effPs = pickNumRaw(row, ["EFF_PS", "eff_ps"]) || 0;
@@ -1388,7 +1643,11 @@ const Besoins = () => {
     }
     setVerifNotFound(false);
     setVerifEtabLabel(String(row.NOM_ETAB ?? row.nom_etab ?? ""));
-    if (niveau === "primaire" || niveau === "prescolaire") {
+    if (niveau === "prescolaire") {
+      setVerifPs(String(pickNumRaw(row, ["EFF_PS", "eff_ps"]) ?? 0));
+      setVerifMs(String(pickNumRaw(row, ["EFF_MS", "eff_ms"]) ?? 0));
+      setVerifGs(String(pickNumRaw(row, ["EFF_GS", "eff_gs"]) ?? 0));
+    } else if (niveau === "primaire") {
       setVerifT1(String(row.EFF_T1 ?? 0));
       setVerifT2(String(row.EFF_T2 ?? 0));
       setVerifT3(String(row.EFF_T3 ?? 0));
@@ -1424,6 +1683,14 @@ const Besoins = () => {
       EFF_T5: toNumVerif(verifT5),
     });
   }, [verifT1, verifT2, verifT3, verifT4, verifT5]);
+
+  const verifPrescoTrace = useMemo(() => {
+    return explainGroupePedaPresco({
+      EFF_PS: toNumVerif(verifPs),
+      EFF_MS: toNumVerif(verifMs),
+      EFF_GS: toNumVerif(verifGs),
+    });
+  }, [verifPs, verifMs, verifGs]);
 
   const verifSectionsTrace = useMemo(() => {
     if (niveau === "college") {
@@ -1636,11 +1903,43 @@ const Besoins = () => {
 
     // Colonnes dynamiques selon le niveau scolaire
     const detailCols: any[] = [];
+
+    // Colonne « Classe pédagogique » (primaire + préscolaire) avec icône ⓘ de vérification
+    const classePedaCol = {
+      key: "CLASSE_PEDA",
+      label: "Classe pédagogique",
+      width: 160,
+      sortable: true,
+      align: "center" as const,
+      render: (v: any, row: any) => (
+        <div className="flex items-center justify-center gap-1.5">
+          <span>{formatNumber(Number(v) || 0)}</span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setVerifRow(row);
+                }}
+                className="text-muted-foreground hover:text-primary transition-colors"
+                aria-label="Vérifier le calcul du groupe pédagogique"
+              >
+                <Info className="h-3.5 w-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent>Vérifier le calcul</TooltipContent>
+          </Tooltip>
+        </div>
+      ),
+    };
+
     if (niveau === "prescolaire") {
       detailCols.push(
         numCol("EFF_PS", "PS", 70),
         numCol("EFF_MS", "MS", 70),
         numCol("EFF_GS", "GS", 70),
+        classePedaCol,
       );
     } else if (niveau === "primaire") {
       detailCols.push(
@@ -1649,34 +1948,7 @@ const Besoins = () => {
         numCol("EFF_T3", "T3", 70),
         numCol("EFF_T4", "T4", 70),
         numCol("EFF_T5", "T5", 70),
-        {
-          key: "CLASSE_PEDA",
-          label: "Classe pédagogique",
-          width: 160,
-          sortable: true,
-          align: "center" as const,
-          render: (v: any, row: any) => (
-            <div className="flex items-center justify-center gap-1.5">
-              <span>{formatNumber(Number(v) || 0)}</span>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setVerifRow(row);
-                    }}
-                    className="text-muted-foreground hover:text-primary transition-colors"
-                    aria-label="Vérifier le calcul du groupe pédagogique"
-                  >
-                    <Info className="h-3.5 w-3.5" />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent>Vérifier le calcul</TooltipContent>
-              </Tooltip>
-            </div>
-          ),
-        },
+        classePedaCol,
       );
     } else if (niveau === "college") {
       detailCols.push(
@@ -1790,7 +2062,7 @@ const Besoins = () => {
     const filtered = filteredData;
     const category = availableCategories.find((item) => item.id === catId);
     if (!category) return;
-    const filename = `besoins_${catId}_${niveau}_${getSecteurLabel(selectedSecteur)}_${annee}_${new Date().toISOString().slice(0, 10)}`;
+    const filename = `besoins_${catId}_${niveau}_${getSecteurLabel(selectedSecteur)}_${formatAnneeScolaire(annee)}_${new Date().toISOString().slice(0, 10)}`;
     const rows = filtered.map((row) => {
       const metric = computeRow(row, category, niveau);
       return {
@@ -1822,7 +2094,7 @@ const Besoins = () => {
       XLSX.writeFile(wb, `${filename}.csv`, { bookType: "csv" });
     }
 
-    toast.success(`Export ${annee} réussi`);
+    toast.success(`Export ${formatAnneeScolaire(annee)} réussi`);
     setShowExportModal(false);
   };
 
@@ -1877,7 +2149,7 @@ const Besoins = () => {
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
-                    • {annee - 1}-{annee}
+                    • {formatAnneeScolaire(annee)}
                   </Badge>
                 )}
                 <DataActionsBar
@@ -1902,7 +2174,6 @@ const Besoins = () => {
                 <div className="inline-flex items-center rounded-md border border-border overflow-hidden shrink-0">
                   {(Object.keys(NIVEAU_META) as Niveau[]).map((n) => {
                     const m = NIVEAU_META[n];
-                    const Icon = m.icon;
                     const active = n === niveau;
                     return (
                       <Link
@@ -1916,7 +2187,7 @@ const Besoins = () => {
                         )}
                         aria-current={active ? "page" : undefined}
                       >
-                        <Icon className="h-3 w-3" /> {m.label}
+                        <SchoolLevelIcon level={n} className="h-3 w-3" /> {m.label}
                       </Link>
                     );
                   })}
@@ -1976,7 +2247,7 @@ const Besoins = () => {
                 variant="outline"
                 className="text-[10px] font-normal border-green-500 text-green-600 bg-green-50 dark:bg-green-950 dark:text-green-400 px-3 py-1"
               >
-                Année {annee - 1}-{annee}
+                Année {formatAnneeScolaire(annee)}
                 {(codeDren !== "0" || codeCisco !== "0" || codeZap !== "0") && (
                   <>
                     {" • "}
@@ -2088,9 +2359,9 @@ const Besoins = () => {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent side="bottom" position="popper">
-                    {[...SCHOOL_YEARS].reverse().map((year) => (
-                      <SelectItem key={year} value={String(year)}>
-                        {formatAnneeScolaire(year)}
+                    {anneesProposees.map((an) => (
+                      <SelectItem key={an} value={String(an)}>
+                        {formatAnneeScolaire(an)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -2146,9 +2417,27 @@ const Besoins = () => {
                 <TabsTrigger
                   key={c.id}
                   value={c.id}
-                  className="data-[state=active]:bg-background data-[state=active]:shadow-sm flex items-center gap-1.5 py-2 text-xs sm:text-sm"
+                  className={cn(
+                    "flex items-center gap-1.5 py-2 text-xs sm:text-sm transition-colors data-[state=active]:shadow-sm",
+                    c.id === "salles"
+                      ? "border border-[var(--level-color)] text-[var(--level-color)] hover:bg-[var(--level-color)]/10 data-[state=active]:border-[var(--level-color)] data-[state=active]:bg-[var(--level-color)] data-[state=active]:text-white"
+                      : CATEGORY_TAB_STYLES[c.id],
+                  )}
+                  style={
+                    c.id === "salles"
+                      ? ({ "--level-color": getEtablissementIconColor(niveau) } as CSSProperties)
+                      : undefined
+                  }
                 >
-                  <Icon className="h-4 w-4" />
+                  {c.id === "salles" ? (
+                    <SchoolLevelIcon
+                      level={niveau}
+                      className="h-4 w-4"
+                      style={{ color: "inherit" }}
+                    />
+                  ) : (
+                    <Icon className="h-4 w-4" />
+                  )}
                   <span className="hidden sm:inline">{c.shortLabel}</span>
                   <span className="sm:hidden">{c.shortLabel.split(" ")[0]}</span>
                 </TabsTrigger>
@@ -2159,6 +2448,7 @@ const Besoins = () => {
 
         {/* KPI cards (catégorie active) */}
         <div
+          key={categorie}
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 animate-fade-in"
           style={{ animationDelay: "120ms" }}
         >
@@ -2170,7 +2460,7 @@ const Besoins = () => {
             hint="Écoles dans le périmètre"
           />
           <StatCard
-            icon={activeCat.icon}
+            icon={activeCat.id === "salles" ? ActiveCategoryIcon : activeCat.icon}
             accent="primary"
             label={`Requis (${activeCat.unit})`}
             value={formatNumber(stats.requis)}
@@ -2203,6 +2493,7 @@ const Besoins = () => {
 
         {/* Table card */}
         <Card
+          key={categorie}
           className="border-border/60 shadow-sm overflow-hidden animate-fade-in"
           style={{ animationDelay: "180ms" }}
         >
@@ -2326,7 +2617,7 @@ const Besoins = () => {
                   Exporter les besoins
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                  Année scolaire {annee - 1}-{annee}
+                  Année scolaire {formatAnneeScolaire(annee)}
                 </DialogDescription>
               </div>
 
@@ -2433,7 +2724,7 @@ const Besoins = () => {
         </DialogContent>
       </Dialog>
 
-      {/* Panneau de vérification du groupe pédagogique (primaire) */}
+      {/* Panneau de vérification du groupe pédagogique (primaire / préscolaire) */}
       <Dialog open={!!verifRow} onOpenChange={(open) => !open && setVerifRow(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
           <DialogHeader>
@@ -2447,11 +2738,14 @@ const Besoins = () => {
             </DialogDescription>
           </DialogHeader>
 
-          {verifRow &&
-            (() => {
-              const exp = explainGroupePeda(verifRow);
-              return <GroupePedaTraceContent exp={exp} />;
-            })()}
+          {verifRow && niveau === "prescolaire" && (
+            <GroupePedaPrescoTraceContent
+              exp={explainGroupePedaPresco(verifRow, isRural(verifRow))}
+            />
+          )}
+          {verifRow && niveau !== "prescolaire" && (
+            <GroupePedaTraceContent exp={explainGroupePeda(verifRow)} />
+          )}
 
           <div className="border-t pt-3 flex justify-end">
             <Button variant="ghost" onClick={() => setVerifRow(null)}>
@@ -2500,7 +2794,9 @@ const Besoins = () => {
                 ? "Recherchez un établissement ou saisissez les effectifs 6e à 3e."
                 : niveau === "lycee"
                   ? "Recherchez un établissement ou saisissez les effectifs par filière."
-                  : "Recherchez un établissement ou saisissez les effectifs T1 à T5."}
+                  : niveau === "prescolaire"
+                    ? "Recherchez un établissement ou saisissez les effectifs PS, MS et GS."
+                    : "Recherchez un établissement ou saisissez les effectifs T1 à T5."}
             </DialogDescription>
           </DialogHeader>
 
@@ -2534,7 +2830,30 @@ const Besoins = () => {
               </div>
             )}
 
-            {(niveau === "primaire" || niveau === "prescolaire") && (
+            {niveau === "prescolaire" && (
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  ["PS", verifPs, setVerifPs],
+                  ["MS", verifMs, setVerifMs],
+                  ["GS", verifGs, setVerifGs],
+                ].map(([label, value, setValue]) => (
+                  <div key={label as string} className="space-y-1">
+                    <label className="text-xs font-medium text-muted-foreground">
+                      {label as string}
+                    </label>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={value as string}
+                      onChange={(e) => (setValue as (v: string) => void)(e.target.value)}
+                      className="text-center"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {niveau === "primaire" && (
               <div className="grid grid-cols-5 gap-2">
                 {[
                   ["T1", verifT1, setVerifT1],
@@ -2611,9 +2930,8 @@ const Besoins = () => {
             )}
           </div>
 
-          {(niveau === "primaire" || niveau === "prescolaire") && (
-            <GroupePedaTraceContent exp={verifTrace} />
-          )}
+          {niveau === "prescolaire" && <GroupePedaPrescoTraceContent exp={verifPrescoTrace} />}
+          {niveau === "primaire" && <GroupePedaTraceContent exp={verifTrace} />}
           {(niveau === "college" || niveau === "lycee") && (
             <SectionsTraceContent exp={verifSectionsTrace} />
           )}

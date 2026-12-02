@@ -23,7 +23,6 @@ import {
   School,
   Users,
   GraduationCap,
-  BookOpen,
   Database,
   Filter,
   Download,
@@ -32,7 +31,6 @@ import {
   RefreshCw,
   Layers,
   Lock,
-  ChevronDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
@@ -42,15 +40,11 @@ import { donneesApi } from "@/services/api";
 import DataActionsBar from "@/components/admin/DataActionsBar";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
+import { SchoolLevelIcon } from "@/components/SchoolLevelIcon";
 import { getZoneInfo } from "@/lib/zone";
 import logoMen from "@/assets/logoMen.jpg";
 import logoDpe from "@/assets/logoDpe.jpg";
-import {
-  buildSectorGroups,
-  getTotalEleves,
-  type Niveau,
-  type SectorGroup,
-} from "@/utils/donneesSectors";
+import { buildSectorGroups, getTotalEleves, type Niveau } from "@/utils/donneesSectors";
 import { resolveDonneesScope } from "@/utils/donneesScope";
 import {
   DEFAULT_SCHOOL_YEAR,
@@ -65,29 +59,25 @@ type ExportFormat = "csv" | "xlsx";
 // Identité visuelle par niveau — même principe que NIVEAU_META dans Besoins.tsx
 const NIVEAU_META: Record<
   Niveau,
-  { label: string; icon: any; activeBg: string; activeText: string }
+  { label: string; activeBg: string; activeText: string }
 > = {
   prescolaire: {
     label: "Préscolaire",
-    icon: BookOpen,
     activeBg: "bg-amber-600",
     activeText: "text-white",
   },
   primaire: {
     label: "Primaire",
-    icon: School,
     activeBg: "bg-emerald-600",
     activeText: "text-white",
   },
   college: {
     label: "Collège",
-    icon: Users,
     activeBg: "bg-blue-600",
     activeText: "text-white",
   },
   lycee: {
     label: "Lycée",
-    icon: GraduationCap,
     activeBg: "bg-violet-600",
     activeText: "text-white",
   },
@@ -278,7 +268,6 @@ const getPersonnelsColumns = (annee: string = String(DEFAULT_SCHOOL_YEAR)) => [
     align: "right" as const,
     width: 130,
   },
-  // Personnel enseignant (en classe) : total puis ventilation par statut.
   {
     key: "en_classe",
     label: "ENSEIGNANTS EN CLASSE",
@@ -286,35 +275,16 @@ const getPersonnelsColumns = (annee: string = String(DEFAULT_SCHOOL_YEAR)) => [
     width: 160,
   },
   {
-    key: "ens_fonct",
-    label: "ENS. FONCTIONNAIRES",
+    key: "fonctionnaire",
+    label: "FONCTIONNAIRES",
     align: "right" as const,
     width: 130,
   },
   {
-    key: "ens_enf",
-    label: "ENS. ENF",
+    key: "contractuel",
+    label: "CONTRACTUELS",
     align: "right" as const,
-    width: 100,
-  },
-  // Personnel administratif (PA) : total puis ventilation par statut.
-  {
-    key: "pers_admin",
-    label: "PERSONNEL ADMINISTRATIF (PA)",
-    align: "right" as const,
-    width: 160,
-  },
-  {
-    key: "admin_fonct",
-    label: "PA FONCTIONNAIRES",
-    align: "right" as const,
-    width: 130,
-  },
-  {
-    key: "admin_enf",
-    label: "PA ENF",
-    align: "right" as const,
-    width: 100,
+    width: 120,
   },
   { key: "fram_sub", label: "FRAM SUB", align: "right" as const, width: 100 },
   {
@@ -568,7 +538,7 @@ const Donnees = () => {
     },
     {
       id: "personnels",
-      label: "Données personnels",
+      label: "Données enseignants",
       icon: GraduationCap,
       getColumns: () => getPersonnelsColumns(selectedAnnee),
     },
@@ -577,17 +547,6 @@ const Donnees = () => {
   const handleExportCategory = (catId: Section) => {
     if (data.length === 0) {
       toast.error("Aucune donnée à exporter");
-      return;
-    }
-    // Le fichier est étiqueté avec l'année / les filtres affichés : refuser
-    // d'exporter des lignes chargées avant la dernière modification évite
-    // d'associer un millésime à des données d'un autre périmètre.
-    if (isFilterDirty) {
-      toast.error("Appliquez les filtres avant d'exporter");
-      return;
-    }
-    if (loading) {
-      toast.info("Chargement en cours, patientez avant d'exporter");
       return;
     }
     const category = exportCategories.find((c) => c.id === catId)!;
@@ -694,7 +653,6 @@ const Donnees = () => {
               <div className="inline-flex items-center rounded-md border border-border overflow-hidden shrink-0">
                 {(Object.keys(NIVEAU_META) as Niveau[]).map((n) => {
                   const m = NIVEAU_META[n];
-                  const Icon = m.icon;
                   const active = n === niveau;
                   return (
                     <Link
@@ -708,7 +666,7 @@ const Donnees = () => {
                       )}
                       aria-current={active ? "page" : undefined}
                     >
-                      <Icon className="h-3 w-3" /> {m.label}
+                      <SchoolLevelIcon level={n} className="h-3 w-3" /> {m.label}
                     </Link>
                   );
                 })}
@@ -821,8 +779,7 @@ const Donnees = () => {
               </Select>
             </FilterField>
 
-            {/* Commune — niveau administratif sous la CISCO, avant le ZAP
-                (découpage pédagogique transversal, pas un sous-niveau). */}
+            {/* Commune */}
             <FilterField label="Commune">
               <Select
                 value={filters.selectedCommune}
@@ -851,8 +808,8 @@ const Donnees = () => {
               <Select
                 value={filters.selectedZap}
                 onValueChange={(value) => {
-                  // ZAP et commune se recoupent en base : choisir un ZAP
-                  // conserve la commune sélectionnée.
+                  // Une commune doit toujours appartenir au ZAP sélectionné.
+                  // Le hook recharge la liste et remet la commune à "Toutes".
                   filters.handleZapChange(value);
                   markFilterDirty();
                 }}
@@ -977,12 +934,17 @@ const Donnees = () => {
           const icon = section === "ecoles" ? School : section === "eleves" ? Users : GraduationCap;
           const base = section === "ecoles" ? "Établissements" : section === "eleves" ? "Élèves" : "Personnels";
           const value = section === "ecoles" ? g.etabs : section === "eleves" ? g.eleves : g.pers;
-          // Le détail reste distinct par catégorie : les enseignants en classe
-          // seuls sont ventilés en subventionnés / non subventionnés.
-          // Un secteur absent du périmètre (filtre secteur) n'a pas de
-          // ventilation à montrer : ni détail, ni message de donnée manquante.
-          const breakdown =
-            section === "personnels" && g.etabs > 0 ? buildPersonnelBreakdown(g) : undefined;
+          // Seule la carte « Secteur public » détaille par statut : le privé et la
+          // carte Total n'affichent que leur total de personnels.
+          const details =
+            section === "personnels" && g.key === "public"
+              ? [
+                  { label: "Fonctionnaires", value: formatNumber(g.fonct) },
+                  { label: "ENF", value: formatNumber(g.enf) },
+                  { label: "Subventionnés", value: g.subKnown ? formatNumber(g.sub) : "—" },
+                  { label: "Non subventionnés", value: g.nonSubKnown ? formatNumber(g.nonSub) : "—" },
+                ]
+              : undefined;
           return (
             <StatCard
               key={g.key}
@@ -992,15 +954,11 @@ const Donnees = () => {
               sector={g.key === "total" ? "Total" : `Secteur ${g.label.toLowerCase()}`}
               highlight={g.key === "total"}
               value={formatNumber(value)}
-              breakdown={breakdown}
+              details={details}
               hint={
-                section !== "personnels"
-                  ? "Dans le périmètre filtré"
-                  : g.etabs === 0
-                    ? "Aucun établissement dans le périmètre"
-                    : g.breakdownKnown
-                      ? "Dans le périmètre filtré"
-                      : "Ventilation par statut non disponible"
+                section === "personnels" && g.key === "prive"
+                  ? "Ventilation par statut non disponible pour le privé"
+                  : "Dans le périmètre filtré"
               }
             />
           );
@@ -1125,14 +1083,6 @@ const Donnees = () => {
                     : "Toutes"}
                 </div>
                 <div>
-                  <strong>Commune :</strong>{" "}
-                  {filters.selectedCommune !== "0"
-                    ? filters.communes.find(
-                        (c) => String(c.CODE_COMMUNE) === filters.selectedCommune,
-                      )?.COMMUNE || "Toutes"
-                    : "Toutes"}
-                </div>
-                <div>
                   <strong>ZAP :</strong>{" "}
                   {filters.selectedZap !== "0"
                     ? filters.zaps.find((z) => String(z.CODE_ZAP) === filters.selectedZap)?.ZAP ||
@@ -1239,15 +1189,7 @@ const Donnees = () => {
             </div>
           </div>
 
-          <div className="border-t p-3 flex justify-end gap-2">
-            {/* La période choisie ici doit être chargée avant l'export : le
-                bouton évite de renvoyer l'utilisateur vers le filtre masqué
-                par le modal. */}
-            {isFilterDirty && (
-              <Button onClick={() => void handleFilter()} disabled={loading}>
-                Appliquer la période
-              </Button>
-            )}
+          <div className="border-t p-3 flex justify-end">
             <Button variant="ghost" onClick={() => setShowExportModal(false)}>
               Fermer
             </Button>
@@ -1280,59 +1222,6 @@ const FilterField = ({
 
 type StatCardTheme = { ring: string; iconBg: string; iconColor: string; tint: string; tintBorder: string };
 
-type StatCardBreakdown = {
-  // Faux quand la ventilation par statut n'est pas servie : on affiche alors
-  // des tirets plutôt que des zéros trompeurs.
-  available: boolean;
-  groups: {
-    label: string;
-    total: number;
-    // Statuts composant la catégorie ; absents quand seul le total est connu.
-    lines?: { label: string; value: number }[];
-  }[];
-};
-
-/**
- * Détail Personnels d'une carte de synthèse. Dans le public, l'enseignement en
- * classe se décompose en fonctionnaires + ENF subventionnés + ENF non
- * subventionnés, et le personnel administratif en fonctionnaires + ENF. Le
- * privé et le total n'affichent que les deux catégories dont la somme forme le
- * total de la carte.
- */
-const buildPersonnelBreakdown = (g: SectorGroup): StatCardBreakdown => {
-  if (g.key === "public") {
-    return {
-      available: g.breakdownKnown,
-      groups: [
-        {
-          label: "Enseignants en classe",
-          total: g.ens,
-          lines: [
-            { label: "Fonctionnaires", value: g.ensFonct },
-            { label: "ENF subventionnés", value: g.ensSub },
-            { label: "ENF non subventionnés", value: g.ensNonSub },
-          ],
-        },
-        {
-          label: "Personnel administratif",
-          total: g.admin,
-          lines: [
-            { label: "Fonctionnaires", value: g.adminFonct },
-            { label: "ENF", value: g.adminEnf },
-          ],
-        },
-      ],
-    };
-  }
-  return {
-    available: g.breakdownKnown,
-    groups: [
-      { label: "Enseignants en classe", total: g.ens },
-      { label: "Personnel administratif", total: g.admin },
-    ],
-  };
-};
-
 const StatCard = ({
   icon: Icon,
   theme,
@@ -1340,7 +1229,7 @@ const StatCard = ({
   sector,
   value,
   hint,
-  breakdown,
+  details,
   highlight,
 }: {
   icon: any;
@@ -1349,175 +1238,50 @@ const StatCard = ({
   sector: string;
   value: string;
   hint?: string;
-  breakdown?: StatCardBreakdown;
+  details?: { label: string; value: string }[];
   highlight?: boolean;
-}) => {
-  // Le détail est masqué au départ : la carte reste compacte et le chevron
-  // révèle la composition sans quitter la page. Le public ouvre d'abord les
-  // deux catégories, puis un second chevron révèle la ventilation par statut.
-  const [showBreakdown, setShowBreakdown] = useState(false);
-  const [showStatuses, setShowStatuses] = useState(false);
-  const hasStatuses = breakdown?.groups.some((group) => group.lines?.length) ?? false;
-  const breakdownTotal = breakdown
-    ? breakdown.groups.reduce((sum, group) => sum + group.total, 0)
-    : 0;
-  const breakdownValue = (n: number) => (breakdown?.available ? formatNumber(n) : "—");
-  // Chaque part est rapportée au total de la carte : les lignes d'un groupe
-  // comme les groupes eux-mêmes s'additionnent à 100 %.
-  const breakdownShare = (n: number) =>
-    breakdown?.available && breakdownTotal > 0
-      ? `${Math.round((n / breakdownTotal) * 100)} %`
-      : "";
-  return (
-    <Card
-      className={cn(
-        "relative flex flex-col overflow-hidden border border-border/60 border-t-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg",
-        theme.ring,
-        highlight && "bg-gradient-to-br from-card to-accent/60",
-      )}
-    >
-      <div className="flex items-start justify-between gap-3 px-5 pt-4">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-muted-foreground">{label}</p>
-          <span
-            className={cn(
-              "mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
-              theme.iconBg,
-              theme.iconColor,
-            )}
-          >
-            {sector}
-          </span>
-        </div>
-        <div
+}) => (
+  <Card
+    className={cn(
+      "relative overflow-hidden border border-border/60 border-t-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-lg",
+      theme.ring,
+      highlight && "bg-gradient-to-br from-card to-accent/60",
+    )}
+  >
+    <div className="flex items-start justify-between gap-3 px-5 pt-4">
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        <span
           className={cn(
-            "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
+            "mt-1 inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
             theme.iconBg,
+            theme.iconColor,
           )}
         >
-          <Icon className={cn("h-5 w-5", theme.iconColor)} />
-        </div>
+          {sector}
+        </span>
       </div>
-      <p className="px-5 pb-3 pt-2 text-3xl font-bold leading-none tracking-tight tabular-nums text-foreground">
-        {value}
-      </p>
-      {breakdown && breakdown.groups.length > 0 && (
-        // Dépliage animé façon tiroir : la grille passe de 0fr à 1fr, ce qui
-        // anime une hauteur inconnue sans mesure JavaScript.
-        <div
-          aria-hidden={!showBreakdown}
-          className={cn(
-            "grid transition-all duration-300 ease-out motion-reduce:transition-none",
-            showBreakdown
-              ? "grid-rows-[1fr] opacity-100"
-              : "pointer-events-none grid-rows-[0fr] opacity-0",
-          )}
-        >
-          <div className="overflow-hidden">
-            <div className={cn("border-t border-border/50 px-5 py-3", theme.tint)}>
-              <table className="w-full border-collapse text-[11px]">
-                <caption className="sr-only">Répartition des personnels par catégorie</caption>
-                <thead>
-                  <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                    <th scope="col" className="pb-1.5 text-left font-medium">
-                      Catégorie
-                    </th>
-                    <th scope="col" className="pb-1.5 pl-2 text-right font-medium">
-                      Effectif
-                    </th>
-                    <th scope="col" className="w-10 pb-1.5 pl-2 text-right font-medium">
-                      Part
-                    </th>
-                  </tr>
-                </thead>
-                {breakdown.groups.map((group) => (
-                  <tbody key={group.label}>
-                    <tr className="border-t border-border/50">
-                        <th scope="row" className="py-1.5 text-left font-semibold text-foreground">
-                          {group.label}
-                        </th>
-                        <td className="py-1.5 pl-2 text-right font-semibold tabular-nums text-foreground">
-                          {breakdownValue(group.total)}
-                        </td>
-                        <td className="py-1.5 pl-2 text-right tabular-nums text-muted-foreground">
-                          {breakdownShare(group.total)}
-                        </td>
-                      </tr>
-                      {showStatuses &&
-                        group.lines?.map((line) => (
-                          <tr key={line.label}>
-                            <th
-                              scope="row"
-                              className="py-1 pl-3 text-left font-normal text-muted-foreground"
-                            >
-                              {line.label}
-                            </th>
-                            <td className="py-1 pl-2 text-right font-semibold tabular-nums text-foreground">
-                              {breakdownValue(line.value)}
-                            </td>
-                            <td className="py-1 pl-2 text-right tabular-nums text-muted-foreground">
-                              {breakdownShare(line.value)}
-                            </td>
-                          </tr>
-                        ))}
-                  </tbody>
-                ))}
-              </table>
-            </div>
+      <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", theme.iconBg)}>
+        <Icon className={cn("h-5 w-5", theme.iconColor)} />
+      </div>
+    </div>
+    <p className="px-5 pb-3 pt-2 text-3xl font-bold leading-none tracking-tight tabular-nums text-foreground">
+      {value}
+    </p>
+    {details && details.length > 0 && (
+      <div className={cn("grid grid-cols-2 gap-px border-t border-border/50", theme.tintBorder)}>
+        {details.map((d) => (
+          <div key={d.label} className={cn("px-4 py-2.5", theme.tint)}>
+            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{d.label}</p>
+            <p className="text-base font-semibold tabular-nums text-foreground">{d.value}</p>
           </div>
-        </div>
-      )}
-      {(hint || breakdown) && (
-        <div className="mt-auto flex items-center justify-between gap-2 border-t border-border/50 px-5 py-2">
-          <p className="min-w-0 truncate text-[11px] text-muted-foreground">{hint}</p>
-          {breakdown && breakdown.groups.length > 0 && (
-            <div className="flex shrink-0 items-center gap-2">
-              {showBreakdown && hasStatuses && (
-                <button
-                  type="button"
-                  onClick={() => setShowStatuses((value) => !value)}
-                  aria-expanded={showStatuses}
-                  aria-label={
-                    showStatuses
-                      ? "Masquer le détail des personnels par statut"
-                      : "Afficher le détail des personnels par statut"
-                  }
-                  className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-                >
-                  {showStatuses ? "Réduire les statuts" : "Détail par statut"}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn(
-                      "h-3.5 w-3.5 transition-transform duration-300 ease-out motion-reduce:transition-none",
-                      showStatuses && "rotate-180",
-                    )}
-                  />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowBreakdown((value) => !value)}
-                aria-expanded={showBreakdown}
-                aria-label={
-                  showBreakdown ? "Masquer le détail des personnels" : "Afficher le détail des personnels"
-                }
-                className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-              >
-                {showBreakdown ? "Masquer" : "Voir le détail"}
-                <ChevronDown
-                  aria-hidden="true"
-                  className={cn(
-                    "h-3.5 w-3.5 transition-transform duration-300 ease-out motion-reduce:transition-none",
-                    showBreakdown && "rotate-180",
-                  )}
-                />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-    </Card>
-  );
-};
+        ))}
+      </div>
+    )}
+    {hint && (
+      <p className="border-t border-border/50 px-5 py-2 text-[11px] text-muted-foreground">{hint}</p>
+    )}
+  </Card>
+);
 
 export default Donnees;

@@ -169,6 +169,42 @@ const BaseLayerWatcher = ({ onChange }: { onChange: (name: string) => void }) =>
   return null;
 };
 
+/** Déplace le contrôle natif des fonds dans le panneau latéral droit */
+const LayersControlPanelPortal = ({
+  hostRef,
+}: {
+  hostRef: { current: HTMLDivElement | null };
+}) => {
+  const map = useMap();
+
+  useEffect(() => {
+    const mapContainer = map.getContainer();
+
+    const moveControl = () => {
+      const control = mapContainer.querySelector<HTMLElement>(
+        ".leaflet-control-layers",
+      );
+
+      if (
+        control &&
+        hostRef.current &&
+        control.parentElement !== hostRef.current
+      ) {
+        hostRef.current.appendChild(control);
+      }
+    };
+
+    moveControl();
+
+    const observer = new MutationObserver(moveControl);
+    observer.observe(mapContainer, { childList: true, subtree: true });
+
+    return () => observer.disconnect();
+  }, [map, hostRef]);
+
+  return null;
+};
+
 /** Directions de placement du libellé autour du marker (évite le chevauchement) */
 const LABEL_OFFSETS = [
   { top: 16, left: 0, tx: "-50%", textAlign: "center" }, // bas
@@ -406,6 +442,7 @@ const DataViz = () => {
   const [rightPanelOpen, setRightPanelOpen] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth >= 1024 : true,
   );
+  const layerControlHostRef = useRef<HTMLDivElement>(null);
   const [showDownloadModal, setShowDownloadModal] = useState(false);
 
   /** Mode "capture" : l'utilisateur trace la zone de la carte à télécharger */
@@ -2001,8 +2038,9 @@ const DataViz = () => {
             <CompassControl />
             <InvalidateOnResize trigger={`${sidebarOpen}-${rightPanelOpen}`} />
             <BaseLayerWatcher onChange={setBaseMap} />
+            <LayersControlPanelPortal hostRef={layerControlHostRef} />
 
-            <LayersControl position="topright">
+            <LayersControl position="topright" collapsed={false}>
               <LayersControl.BaseLayer name="DEFAULT">
                 <TileLayer attribution="© MEN/DPE" url="" maxZoom={24} />
               </LayersControl.BaseLayer>
@@ -2220,6 +2258,19 @@ const DataViz = () => {
           <div className={`sig-side-panel-content sig-side-panel-content-right h-full space-y-3 overflow-y-auto overflow-x-hidden overscroll-contain p-3 transition-transform duration-300 ease-in-out motion-reduce:transition-none ${
             rightPanelOpen ? "translate-x-0" : "translate-x-full"
           }`}>
+            {/* Fonds de carte : contrôle Leaflet existant déplacé ici */}
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm">Fonds de carte</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div
+                  ref={layerControlHostRef}
+                  className="sig-layer-panel-host"
+                />
+              </CardContent>
+            </Card>
+
             {/* Légende */}
             {appliedTheme !== "0" && legendLabels ? (
               <Card>

@@ -50,17 +50,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "recharts";
 import DataActionsBar from "@/components/admin/DataActionsBar";
-import { sumFields, BE_FIELDS, ME_FIELDS, NIVEAU_LABEL } from "../utils/sig";
+import ZoneInfosSIG from "@/components/sig/ZoneInfosSIG";
 import {
   SECTOR_COLORS,
   getEtablissementIconHtml,
@@ -509,12 +500,6 @@ const SIG = () => {
   const [verifyItem, setVerifyItem] = useState<any>(null);
   const [deplacements, setDeplacements] = useState<any[]>([]);
   const [selectedSchool, setSelectedSchool] = useState<any | null>(null);
-  const [photoError, setPhotoError] = useState(false);
-
-  useEffect(() => {
-    setPhotoError(false);
-  }, [selectedSchool?.CODE_ETAB, selectedSchool?.PHOTO_URL]);
-
   const [niveau, setNiveau] = useState<number>(0);
   const [tablesBancs, setTablesBancs] = useState<any[]>([]);
   const [hoveredEtab, setHoveredEtab] = useState<any>(null);
@@ -1163,6 +1148,7 @@ const SIG = () => {
 
   // ====================== CHARGER TABLES BANCS ======================
   useEffect(() => {
+    setTablesBancs([]);
     if (!selectedSchool?.CODE_ETAB) return;
     let cancelled = false;
 
@@ -2447,17 +2433,6 @@ const SIG = () => {
     showAllSigLayers();
   };
 
-  // ====================== DONNÉES GRAPHIQUES ======================
-  const getElevesChartData = (school: any) => {
-    if (!school) return [];
-    return [
-      { annee: "2022", effectif: parseInt(school.eff_2022) || 0 },
-      { annee: "2023", effectif: parseInt(school.eff_2023) || 0 },
-      { annee: "2024", effectif: parseInt(school.eff_2024) || 0 },
-      { annee: "2025", effectif: parseInt(school.eff_2025) || 0 },
-    ].filter((d) => d.effectif > 0);
-  };
-
   const filteredEtabNonPointe = etabNonPointe.filter(
     (e) =>
       filterEtabName.length === 0 ||
@@ -2544,47 +2519,6 @@ const SIG = () => {
     a.click();
     URL.revokeObjectURL(url);
   };
-
-  const teacherStats = useMemo(() => {
-    if (!selectedSchool) return null;
-    const niveaux = ["PRÉSCOLAIRE", "PRIMAIRE", "COLLÈGE", "LYCÉE"];
-    return {
-      niveau: niveaux[niveau] ?? "INCONNU",
-      total: Number(selectedSchool.pers_total ?? 0),
-      en_classe: Number(selectedSchool.en_classe ?? 0),
-      fonctionnaire: Number(selectedSchool.fonctionnaire ?? 0),
-      fram_sub: Number(selectedSchool.fram_sub ?? 0),
-      fram_nonsub: Number(selectedSchool.fram_nonsub ?? 0),
-      autres: Number(selectedSchool.autres ?? 0),
-    };
-  }, [selectedSchool, niveau]);
-
-  const infraStats = (good: any, bad: any, totalOverride?: any) => {
-    const bon = Number(good) || 0;
-    const mauvais = Number(bad) || 0;
-    return { total: Number(totalOverride ?? bon + mauvais), bon, mauvais };
-  };
-
-  const isPositive = (v: any) => Number(v || 0) > 0;
-
-  const latest = useMemo(() => {
-    if (!tablesBancs?.length) return null;
-    return [...tablesBancs].sort((a, b) => b.ANNEE_SCOLAIRE - a.ANNEE_SCOLAIRE)[0];
-  }, [tablesBancs]);
-
-  const tbc = useMemo(() => {
-    if (!latest) return { total: 0, bon: 0, mauvais: 0 };
-    const bon = sumFields(latest, BE_FIELDS);
-    const mauvais = sumFields(latest, ME_FIELDS);
-    return { bon, mauvais, total: bon + mauvais };
-  }, [latest]);
-
-  const sdc = infraStats(selectedSchool?.sdc_be, selectedSchool?.sdc_me, selectedSchool?.sdc_total);
-  const elec = isPositive(selectedSchool?.elec);
-  const eau = isPositive(selectedSchool?.point_eau);
-  const latrineG = isPositive(selectedSchool?.latrine_g || selectedSchool?.latrince_g);
-  const latrineF = isPositive(selectedSchool?.latrine_f || selectedSchool?.latrince_f);
-  const latrineC = isPositive(selectedSchool?.latrine);
 
   const geoVerificationRows = [
     ...(geoVerificationEntry?.establishments.hasData ? geoVerificationEntry.establishments.data : []),
@@ -4216,228 +4150,15 @@ const SIG = () => {
 
         <div ref={mapContainerRef} className="h-full w-full" />
 
-        <Dialog open={!!selectedSchool} onOpenChange={() => setSelectedSchool(null)}>
-          <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto z-[10000]">
-            <DialogHeader>
-              <DialogTitle>Fiche école — {selectedSchool?.NOM_ETAB}</DialogTitle>
-              <DialogDescription>
-                Informations détaillées de l'établissement scolaire.
-              </DialogDescription>
-            </DialogHeader>
-            {selectedSchool && (
-              <div className="space-y-4">
-                <Card>
-                  <CardContent className="p-4">
-                    <h4 className="font-semibold text-sm uppercase mb-3 text-primary">
-                      Informations générales
-                    </h4>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-sm border-collapse">
-                        <tbody>
-                          <tr>
-                            <td
-                              rowSpan={8}
-                              className="w-[200px] p-2 align-top border bg-gray-100 rounded"
-                            >
-                              <div className="w-full h-[150px] flex items-center justify-center bg-gray-100 rounded border border-dashed border-gray-300 overflow-hidden">
-                                {selectedSchool.PHOTO_URL && !photoError ? (
-                                  <img
-                                    key={`${selectedSchool.CODE_ETAB}-${selectedSchool.PHOTO_URL}`}
-                                    src={selectedSchool.PHOTO_URL}
-                                    alt={`Photo de ${selectedSchool.NOM_ETAB || "l'établissement"}`}
-                                    className="w-full h-full object-cover"
-                                    onError={() => setPhotoError(true)}
-                                  />
-                                ) : (
-                                  <div className="flex flex-col items-center justify-center h-full text-gray-400">
-                                    <span className="text-5xl mb-2">📷</span>
-                                    <span className="text-sm font-medium">Photo indisponible</span>
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-                            <td className="border p-2">
-                              <strong>CODE ÉTABLISSEMENT :</strong> {selectedSchool.CODE_ETAB}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-2">
-                              <strong>SECTEUR :</strong>{" "}
-                              {secteurLabel(selectedSchool.SECTEUR).toUpperCase()}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-2">
-                              <strong>DREN :</strong> {selectedSchool.DREN || "-"}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-2">
-                              <strong>CISCO :</strong> {selectedSchool.CISCO || "-"}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-2">
-                              <strong>COMMUNE :</strong> {selectedSchool.COMMUNE || "-"}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-2">
-                              <strong>ZAP :</strong> {selectedSchool.ZAP || "-"}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-2">
-                              <strong>FOKONTANY :</strong> {selectedSchool.FOKONTANY || "-"}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-2">
-                              <strong>COORDONNÉES GÉO :</strong>{" "}
-                              <span className="font-mono text-blue-600">
-                                {parseFloat(selectedSchool.latitude || 0).toFixed(6)},{" "}
-                                {parseFloat(selectedSchool.longitude || 0).toFixed(6)}
-                              </span>
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {getElevesChartData(selectedSchool).length > 0 && (
-                  <Card>
-                    <CardContent className="p-4">
-                      <h4 className="font-semibold text-sm uppercase mb-3 text-primary">
-                        Statistiques sur les élèves
-                      </h4>
-                      <ResponsiveContainer width="100%" height={200}>
-                        <LineChart data={getElevesChartData(selectedSchool)}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="annee" fontSize={11} />
-                          <YAxis fontSize={11} />
-                          <Tooltip />
-                          <Line
-                            type="monotone"
-                            dataKey="effectif"
-                            stroke="rgb(75,192,192)"
-                            strokeWidth={2}
-                            name="ELEVES"
-                            dot
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </CardContent>
-                  </Card>
-                )}
-
-                {teacherStats && (
-                  <Card>
-                    <CardContent className="p-4">
-                      <h4 className="font-semibold text-sm uppercase mb-3 text-primary">
-                        Statistiques enseignants - {teacherStats.niveau}
-                      </h4>
-                      <table className="w-full text-xs border-collapse">
-                        <thead>
-                          <tr className="bg-muted/50">
-                            <th className="border p-1.5">TOTAL</th>
-                            <th className="border p-1.5">EN CLASSE</th>
-                            <th className="border p-1.5">FONCTIONNAIRES</th>
-                            <th className="border p-1.5">FRAM SUB</th>
-                            <th className="border p-1.5">FRAM NON SUB</th>
-                            <th className="border p-1.5">AUTRES</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr className="text-center">
-                            <td className="border p-1.5 font-semibold">{teacherStats.total}</td>
-                            <td className="border p-1.5">{teacherStats.en_classe}</td>
-                            <td className="border p-1.5">{teacherStats.fonctionnaire}</td>
-                            <td className="border p-1.5">{teacherStats.fram_sub}</td>
-                            <td className="border p-1.5">{teacherStats.fram_nonsub}</td>
-                            <td className="border p-1.5">{teacherStats.autres}</td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </CardContent>
-                  </Card>
-                )}
-
-                <Card>
-                  <CardContent className="p-4">
-                    <h4 className="font-semibold text-sm uppercase mb-3 text-primary">
-                      Infrastructures scolaires
-                    </h4>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-xs border-collapse">
-                        <thead>
-                          <tr className="bg-muted/50">
-                            <th className="border p-1.5 text-center">Type</th>
-                            <th className="border p-1.5 text-center">Total</th>
-                            <th className="border p-1.5 text-center">Bon état</th>
-                            <th className="border p-1.5 text-center">Mauvais état</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <tr className="text-center">
-                            <td className="border p-1.5 font-medium">Salles de classe</td>
-                            <td className="border p-1.5 font-semibold">{sdc.total}</td>
-                            <td className="border p-1.5">{sdc.bon}</td>
-                            <td className="border p-1.5">{sdc.mauvais}</td>
-                          </tr>
-                          <tr className="text-center">
-                            <td className="border p-1.5 font-medium">Tables-bancs</td>
-                            <td className="border p-1.5 font-semibold">{tbc.total}</td>
-                            <td className="border p-1.5">{tbc.bon}</td>
-                            <td className="border p-1.5">{tbc.mauvais}</td>
-                          </tr>
-                          <tr>
-                            <td colSpan={4} className="bg-slate-100 font-semibold text-center p-2">
-                              Eau, Assainissement et Hygiène (EAH)
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-1.5 font-medium">Électricité</td>
-                            <td className="border p-1.5 text-center" colSpan={3}>
-                              {elec
-                                ? `OUI (${selectedSchool?.TYPE_SOURCE_ELECTRICITE || "-"})`
-                                : "NON"}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-1.5 font-medium">Point d'eau</td>
-                            <td className="border p-1.5 text-center" colSpan={3}>
-                              {eau ? `OUI (${selectedSchool?.TYPE_SOURCE_EAU || "-"})` : "NON"}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-1.5 font-medium">Latrine garçons</td>
-                            <td className="border p-1.5 text-center" colSpan={3}>
-                              {latrineG ? "OUI" : "NON"}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-1.5 font-medium">Latrine filles</td>
-                            <td className="border p-1.5 text-center" colSpan={3}>
-                              {latrineF ? "OUI" : "NON"}
-                            </td>
-                          </tr>
-                          <tr>
-                            <td className="border p-1.5 font-medium">Latrine commune</td>
-                            <td className="border p-1.5 text-center" colSpan={3}>
-                              {latrineC ? "OUI" : "NON"}
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
+        <ZoneInfosSIG
+          open={!!selectedSchool}
+          onOpenChange={(open) => {
+            if (!open) setSelectedSchool(null);
+          }}
+          etablissement={selectedSchool}
+          niveau={niveau}
+          tablesBancs={tablesBancs}
+        />
 
         <Dialog
           open={showPointageTypeDialog && sigConfig.modules.pointage && activeHeaderAction === "POINTAGE"}

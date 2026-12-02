@@ -1,6 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
 import { DEFAULT_SCHOOL_YEAR, FIRST_SCHOOL_YEAR } from "@/utils/anneeScolaire";
-import { normalizeDiagnosticDataset } from "@/utils/diagnosticDataset";
 
 const DEFAULT_DJANGO_BACKEND_URL = "https://dpe-men.mg";
 
@@ -107,50 +106,10 @@ export async function fetchDBBatch<T = Record<string, any[]>>(
   }
 }
 
-// Appels aux endpoints serveur du repo (`api/*`, Vercel) : lecture directe de
-// la base PostgreSQL, jamais de données via la base Supabase.
-class ApiRequestError extends Error {
-  status: number;
-  code?: string;
-  constructor(status: number, message: string, code?: string) {
-    super(message);
-    this.name = 'ApiRequestError';
-    this.status = status;
-    this.code = code;
-  }
-}
-
-async function fetchApiPost<T>(path: string, body: Record<string, any>): Promise<T> {
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    let message = `API Error: ${response.status} - ${errorText}`;
-    let code: string | undefined;
-    try {
-      const parsed = JSON.parse(errorText);
-      if (parsed && typeof parsed.error === 'string') message = parsed.error;
-      if (parsed && typeof parsed.code === 'string') code = parsed.code;
-    } catch { /* réponse non JSON : on garde le message brut */ }
-    throw new ApiRequestError(response.status, message, code);
-  }
-  return response.json();
-}
-
 // Helper for POST requests to edge function
-// `queryParams` sert de repli de compatibilité : les versions déjà déployées de
-// l'edge function lisent encore le périmètre dans la query string
-// (`code_dren`/`code_cisco`). La version courante ignore ces clés et fait foi
-// via le jeton de session, donc les envoyer ne réduit jamais les droits.
-async function fetchDBPost<T>(action: string, body: Record<string, any>, queryParams?: Record<string, string | number>): Promise<T> {
+async function fetchDBPost<T>(action: string, body: Record<string, any>): Promise<T> {
   const supabaseUrl = getSupabaseUrl();
-  const search = new URLSearchParams({ action });
-  for (const [k, v] of Object.entries(queryParams || {})) search.set(k, String(v));
-  const dbQueryUrl = `${supabaseUrl}/functions/v1/db-query?${search.toString()}`;
+  const dbQueryUrl = `${supabaseUrl}/functions/v1/db-query?action=${action}`;
 
   const response = await fetch(dbQueryUrl, {
     method: 'POST',
@@ -163,12 +122,7 @@ async function fetchDBPost<T>(action: string, body: Record<string, any>, queryPa
 
   if (!response.ok) {
     const errorText = await response.text();
-    let message = `API Error: ${response.status} - ${errorText}`;
-    try {
-      const parsed = JSON.parse(errorText);
-      if (parsed && typeof parsed.error === 'string') message = parsed.error;
-    } catch { /* réponse non JSON : on garde le message brut */ }
-    throw new Error(message);
+    throw new Error(`API Error: ${response.status} - ${errorText}`);
   }
   return response.json();
 }
@@ -394,14 +348,47 @@ export interface Etablissement {
   sdc_me?: number;
   sdc_requis?: number;
   places?: number;
-  eligible_reconstruction?: boolean | number;
-  eligible_rehabilitation?: boolean | number;
-  eligible_extension?: boolean | number;
+  eligible_reconstruction?: boolean | number | null;
+  eligible_rehabilitation?: boolean | number | null;
+  eligible_extension?: boolean | number | null;
   gp_sections?: number;
   eff_t5?: number;
   eff_2024?: number;
   ANNEE_SCOLAIRE?: number;
   CATEGORIE_COMMUNE?: string;
+  [key: string]: unknown;
+}
+
+/** Ligne complète renvoyée par l'une des trois vues d'éligibilité ORS N1. */
+export interface EligibiliteN1Row {
+  code_etab: number | string;
+  nom_etab?: string | null;
+  annee_scolaire?: number | string | null;
+  code_dren?: number | string | null;
+  dren?: string | null;
+  code_cisco?: number | string | null;
+  cisco?: string | null;
+  zap?: string | null;
+  commune?: string | null;
+  categorie_commune?: string | null;
+  salles_total?: number | null;
+  salles_dur?: number | null;
+  salles_dur_mauvais?: number | null;
+  salles_locaux?: number | null;
+  lignes_salles_inconnues?: number | null;
+  lignes_type_inconnu?: number | null;
+  eligible_rehabilitation?: boolean | number | null;
+  eligible_reconstruction?: boolean | number | null;
+  eligible_extension?: boolean | number | null;
+  longitude?: number | null;
+  latitude?: number | null;
+  tama?: number | null;
+  effectif_2026?: number | null;
+  effectif_corrige?: number | null;
+  nouvelle_cisco?: string | number | boolean | null;
+  tama_calculable?: boolean | null;
+  tama_applique?: boolean | null;
+  [key: string]: unknown;
 }
 
 export interface GeoJSONFeatureCollection {
@@ -471,29 +458,11 @@ export const orsPrimaireApi = {
   getLayerBesoinsN1: (codeDren: number, codeCisco: number) =>
     fetchDB<Etablissement[]>('getLayerBesoinsN1', { code_dren: codeDren, code_cisco: codeCisco }),
   getLayerEligibleRehabilitationN1: (codeDren: number, codeCisco: number) =>
-    fetchAPI<Array<{
-      code_etab: number | string;
-      nom_etab: string;
-      longitude: number | null;
-      latitude: number | null;
-      eligible_rehabilitation: boolean;
-    }>>(`/orsprimaire/layerEligibleRehabilitationN1/${codeDren}/${codeCisco}`),
+    fetchAPI<EligibiliteN1Row[]>(`/orsprimaire/layerEligibleRehabilitationN1/${codeDren}/${codeCisco}`),
   getLayerEligibleReconstructionN1: (codeDren: number, codeCisco: number) =>
-    fetchAPI<Array<{
-      code_etab: number | string;
-      nom_etab: string;
-      longitude: number | null;
-      latitude: number | null;
-      eligible_reconstruction: boolean;
-    }>>(`/orsprimaire/layerEligibleReconstructionN1/${codeDren}/${codeCisco}`),
+    fetchAPI<EligibiliteN1Row[]>(`/orsprimaire/layerEligibleReconstructionN1/${codeDren}/${codeCisco}`),
   getLayerEligibleExtensionN1: (codeDren: number, codeCisco: number) =>
-    fetchAPI<Array<{
-      code_etab: number | string;
-      nom_etab: string;
-      longitude: number | null;
-      latitude: number | null;
-      eligible_extension: boolean;
-    }>>(`/orsprimaire/layerEligibleExtensionN1/${codeDren}/${codeCisco}`),
+    fetchAPI<EligibiliteN1Row[]>(`/orsprimaire/layerEligibleExtensionN1/${codeDren}/${codeCisco}`),
   getVillages: (codeDren: number, codeCisco: number) =>
     fetchDB<any[]>('getVillages', { code_dren: codeDren, code_cisco: codeCisco }),
   getVillagesEligiblesNouvelleCreation: (
@@ -574,8 +543,6 @@ export interface DiagnosticDataset {
   annees: Record<string, any>;
   indicateurs: Record<string, any>;
   retention: Record<string, any>;
-  sessionsExamens?: { cepe: number | null; bepc: number | null };
-  warnings?: string[];
 }
 
 // Dashboard API - Uses direct database connection
@@ -946,44 +913,10 @@ export const besoinsApi = {
     }),
 };
 
-// Le bloc `places` a existé sous deux formes (nombre par niveau puis
-// `{ total }`) : la normalisation partagée évite que l'affichage des places
-// assises dépende de la version du service interrogé.
 // Diagnostic API - Based on src/diagnostic/urls.py
 export const diagnosticApi = {
-  /** Le dataset est protégé par le jeton de session signé (contrôle serveur). */
-  getDataset: async (codeDren: number, codeCisco: number, sessionToken: string) => {
-    try {
-      return normalizeDiagnosticDataset(
-        await fetchApiPost<DiagnosticDataset>('/api/diagnostic', { codeDren, codeCisco, sessionToken }),
-      );
-    } catch (error) {
-      // Le repli ne couvre que les indisponibilités du endpoint (non configuré,
-      // base injoignable, réponse 5xx, panne réseau). Un 401/403 est un refus
-      // explicite : il remonte tel quel, sans second essai sur un autre serveur.
-      const status = error instanceof ApiRequestError ? error.status : 0;
-      const unavailable =
-        status === 0 ||
-        status >= 500 ||
-        (error instanceof ApiRequestError && error.code === 'DIAG_ENDPOINT_UNCONFIGURED');
-
-      if (unavailable) {
-        console.warn(
-          `[diagnostic] /api/diagnostic indisponible (${status || 'réseau'}), repli sur db-query.`,
-        );
-        // La fonction `db-query` applique le même contrôle serveur du jeton et
-        // relit le compte : le repli ne contourne aucune autorisation.
-        return normalizeDiagnosticDataset(
-          await fetchDBPost<DiagnosticDataset>(
-            'getDiagnosticDataset',
-            { codeDren, codeCisco, sessionToken },
-            { code_dren: codeDren, code_cisco: codeCisco },
-          ),
-        );
-      }
-      throw error;
-    }
-  },
+  getDataset: (codeDren: number, codeCisco: number) =>
+    fetchDB<DiagnosticDataset>('getDiagnosticDataset', { code_dren: codeDren, code_cisco: codeCisco }),
   getDrens: () => fetchDB<Dren[]>('getDrens'),
   getCiscos: (codeDren: number) => fetchDB<Cisco[]>('getCiscos', { code_dren: codeDren }),
   getDiagnostic: (codeDren: number, codeCisco: number) =>

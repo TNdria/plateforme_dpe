@@ -55,6 +55,7 @@ import {
   HardDriveUpload,
   History,
   MapPin,
+  Building2,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import ReferenceImportDialog, { type RefKind } from '@/components/tdb/ReferenceImportDialog';
@@ -62,6 +63,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Navigate } from 'react-router-dom';
 import UniversalCrud from '@/components/admin/UniversalCrud';
 import ImportBatchesPanel from '@/components/admin/ImportBatchesPanel';
+import CanevasBatimentsImport from '@/components/admin/CanevasBatimentsImport';
 
 const API_BASE = (() => {
   const pid = import.meta.env.VITE_SUPABASE_PROJECT_ID;
@@ -139,11 +141,28 @@ async function djangoPost<T = any>(
   path: string,
   data: Record<string, any>
 ): Promise<T> {
+  const csrfRes = await fetch(`${DJANGO_BASE_URL}/sig/csrf/`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (!csrfRes.ok) {
+    const text = await csrfRes.text().catch(() => '');
+    throw new Error(`Django CSRF → ${csrfRes.status} - ${text}`);
+  }
+
+  const { csrfToken } = await csrfRes.json();
+
+  if (!csrfToken) {
+    throw new Error('Token CSRF absent de la réponse Django');
+  }
+
   const res = await fetch(`${DJANGO_BASE_URL}${path}`, {
     method: 'POST',
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      'X-CSRFToken': csrfToken,
     },
     body: JSON.stringify(data),
   });
@@ -1428,10 +1447,18 @@ const Admin = () => {
               <MapPin className="w-4 h-4" />
               <span className="inline">SIG</span>
             </TabsTrigger>
-          </TabsList>
+            <TabsTrigger value="ors" className="gap-2">
+              <Building2 className="h-4 w-4" />
+              ORS — Canevas bâtiments
+            </TabsTrigger>
+</TabsList>
 
           {/* ============ IMPORT HISTORY TAB ============ */}
-          <TabsContent value="history">
+                <TabsContent value="ors" className="space-y-4">
+        <CanevasBatimentsImport />
+      </TabsContent>
+
+<TabsContent value="history">
             <ImportBatchesPanel adminUsername={user.username} />
           </TabsContent>
 
