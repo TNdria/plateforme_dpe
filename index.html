@@ -23,12 +23,13 @@
       html, body {
         margin: 0;
         padding: 0;
-        height: 100%;
-        overflow: hidden;
+        min-height: 100%;
+        /* Les pages à hauteur fixe (AppLayout) gèrent leur propre scroll ;
+           les pages pleine hauteur comme l'accueil doivent pouvoir défiler. */
+        overflow-x: hidden;
       }
       #root {
-        height: 100%;
-        overflow: hidden;
+        min-height: 100vh;
       }
     </style>
     </head>
