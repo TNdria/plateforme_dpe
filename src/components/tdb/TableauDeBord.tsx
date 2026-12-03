@@ -531,6 +531,18 @@ export function TableauDeBord({ data, niveau, codeDren }: Props) {
     </>
   );
 
+  // Rapport des goulots + recommandations : rendu sous le bloc « ANALYSE DES
+  // GOULOTS » (colonne de gauche) pour combler l'espace laissé vide face à
+  // l'efficience, plutôt qu'en pleine largeur sous les deux colonnes.
+  const diagnosticReport = (
+    <TDBDiagnosticReport
+      entityLabel="DREN"
+      showDiagnostic={!report.efficiency}
+      score={{ x: report.efficiency?.x ?? null, y: report.efficiency?.y ?? null }}
+      goulots={report.bottlenecks.map(g => ({ label: g.label, value: g.value }))}
+    />
+  );
+
   const efficiencePage = report.efficiency ? (
     <>
       <Banner>EFFICIENCE (PUBLIC)</Banner>
@@ -551,22 +563,24 @@ export function TableauDeBord({ data, niveau, codeDren }: Props) {
         {resultsPage2}
         {report.notes.map((note, i) => <p key={i} className="tdb-note">{note}</p>)}
         {resourcesPage}
-        <div className={report.efficiency ? 'tdb-cols-55-45 tdb-bottom' : 'tdb-bottom'}>
-          <div>{goulotsPage}</div>
-          {report.efficiency && (
+        {report.efficiency ? (
+          <div className="tdb-cols-55-45 tdb-bottom">
+            <div>
+              {goulotsPage}
+              {diagnosticReport}
+            </div>
             <div>
               <Banner>EFFICIENCE (PUBLIC)</Banner>
               <EfficienceMatrix model={report} onMeta={openFiche} />
               <Diagnosis model={report} />
             </div>
-          )}
           </div>
-        <TDBDiagnosticReport
-          entityLabel="DREN"
-          showDiagnostic={!report.efficiency}
-          score={{ x: report.efficiency?.x ?? null, y: report.efficiency?.y ?? null }}
-          goulots={report.bottlenecks.map(g => ({ label: g.label, value: g.value }))}
-        />
+        ) : (
+          <div className="tdb-bottom">
+            {goulotsPage}
+            {diagnosticReport}
+          </div>
+        )}
       </div>
 
       <Fiche meta={fiche} onClose={() => setFiche(null)} />

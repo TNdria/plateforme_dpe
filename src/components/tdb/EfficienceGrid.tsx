@@ -1,4 +1,9 @@
 import { computeEfficience, type TdbScope, type SchoolCycle } from '@/utils/tdbEfficience';
+import stickerHappy from '@/assets/emoji-happy.png';
+import stickerSad from '@/assets/emoji-sad.png';
+import stickerSmiling from '@/assets/score/smiling.webp';
+import stickerNeutre from '@/assets/score/neutre.webp';
+import stickerConfused from '@/assets/score/confused.webp';
 
 export interface EfficiencePoint {
   name: string;
@@ -19,9 +24,17 @@ interface Props {
   showNotes?: boolean;
   onCurrentLabelClick?: () => void;
 }
-const W = 520, H = 290;
-const plot = { x: 48, y: 16, w: 430, h: 220 };
-const faces = [['😅', '😊', '😐'], ['😊', '😐', '😕'], ['😐', '😕', '😢']];
+// Plot carré : mêmes longueurs en pixels pour l'axe des ressources et celui des résultats.
+const PLOT_SIDE = 400;
+const W = 500, H = PLOT_SIDE + 72;
+const plot = { x: 56, y: 16, w: PLOT_SIDE, h: PLOT_SIDE };
+// Stickers (images) plutôt que des émojis texte : rendu identique à l'écran et dans les exports PDF.
+const faces = [
+  [stickerHappy, stickerSmiling, stickerNeutre],
+  [stickerSmiling, stickerNeutre, stickerConfused],
+  [stickerNeutre, stickerConfused, stickerSad],
+];
+const FACE_SIZE = 70;
 const zones = [['tdb-zone-good', 'tdb-zone-positive', 'tdb-zone-neutral'], ['tdb-zone-positive', 'tdb-zone-neutral', 'tdb-zone-warning'], ['tdb-zone-neutral', 'tdb-zone-warning', 'tdb-zone-critical']];
 const valid = (p: EfficiencePoint): p is EfficiencePoint & { x: number; y: number } =>
   p.x !== null && p.y !== null && Number.isFinite(p.x) && Number.isFinite(p.y);
@@ -46,7 +59,15 @@ export function EfficienceGrid({ entity, niveau = 'primaire', scope = 'ecole', e
       <title>Efficience — Ressources (%) / Résultats (%)</title>
       {[0, 1, 2].map(r => [0, 1, 2].map(c => <g key={`${r}-${c}`}>
         <rect x={plot.x + c * plot.w / 3} y={plot.y + r * plot.h / 3} width={plot.w / 3} height={plot.h / 3} className={zones[r][c]} />
-        <text x={plot.x + (c + .5) * plot.w / 3} y={plot.y + (r + .5) * plot.h / 3 + 12} fontSize={34} textAnchor="middle" opacity={.5}>{faces[r][c]}</text>
+        <image
+          href={faces[r][c]}
+          x={plot.x + (c + .5) * plot.w / 3 - FACE_SIZE / 2}
+          y={plot.y + (r + .5) * plot.h / 3 - FACE_SIZE / 2}
+          width={FACE_SIZE}
+          height={FACE_SIZE}
+          preserveAspectRatio="xMidYMid meet"
+          opacity={.7}
+        />
       </g>))}
       {[0, 100 / 3, 200 / 3, 100].map(n => <g key={n}>
         <line x1={px(n)} x2={px(n)} y1={plot.y} y2={plot.y + plot.h} className="tdb-grid-line" />
@@ -54,7 +75,7 @@ export function EfficienceGrid({ entity, niveau = 'primaire', scope = 'ecole', e
         <text x={px(n)} y={plot.y + plot.h + 18} fontSize={10} textAnchor="middle">{n.toFixed(n % 1 ? 2 : 0).replace('.', ',')}</text>
         <text x={plot.x - 9} y={py(n) + 4} fontSize={10} textAnchor="end">{n.toFixed(n % 1 ? 2 : 0).replace('.', ',')}</text>
       </g>)}
-      <text x={plot.x + plot.w / 2} y={H - 15} textAnchor="middle" fontSize={13} fontWeight="bold">Ressources (%)</text>
+      <text x={plot.x + plot.w / 2} y={H - 14} textAnchor="middle" fontSize={13} fontWeight="bold">Ressources (%)</text>
       <text transform={`translate(16 ${plot.y + plot.h / 2}) rotate(-90)`} textAnchor="middle" fontSize={13} fontWeight="bold">Résultats (%)</text>
       {siblings.filter(valid).map((p, i) => <circle key={`${p.name}-${i}`} cx={px(p.x)} cy={py(p.y)} r={4} className="tdb-point-sibling"><title>{p.name}</title></circle>)}
       {parent && valid(parent) && <g><path d={`M ${px(parent.x)} ${py(parent.y) - 7} l 7 7 -7 7 -7 -7 Z`} className="tdb-marker-parent"><title>{parent.name}</title></path>{label(parent, 'parent')}</g>}
