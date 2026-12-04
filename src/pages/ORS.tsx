@@ -604,8 +604,8 @@ const ORS = () => {
     const eligiblesReconstruction = mainData.filter((e) =>
       e.eligible_reconstruction === true ||
       e.eligible_reconstruction === 1 ||
-      e.eligible_reconstruction === "1" ||
-      e.eligible_reconstruction === "true",
+      String(e.eligible_reconstruction) === "1" ||
+      String(e.eligible_reconstruction) === "true",
     ).length;
     return { total, publics, prives, refTotal, eligiblesReconstruction };
   }, [mainData, refData]);

@@ -248,6 +248,11 @@ const geoRowHasValidCoordinates = (row: GeoVerificationRow): boolean => {
 // Le serveur reste l'unique autorité : ce code ne fait que masquer/désactiver
 // l'interface ; /sig/config/ renvoie le rôle réel et Django re-contrôle tout.
 type SigRole = "ADMIN" | "DREN" | "CISCO" | "STAFF" | "USER" | "UNKNOWN";
+type SigConfig = {
+  role: SigRole;
+  modules: { pointage: boolean; deplacement: boolean; validationDeplacement: boolean };
+  permissions: { valider: boolean; rejeter: boolean; supprimer: boolean; verifier: boolean };
+};
 type SigHeaderAction = "POINTAGE" | "DEPLACEMENT" | "VALIDATION";
 
 const emptySigConfig = (): SigConfig => ({
@@ -1215,8 +1220,8 @@ const SIG = () => {
       let cisco = selectedCisco;
 
       if (sigRole === "CISCO") {
-        dren = Number(user?.dren_code ?? user?.dren ?? 0) || 0;
-        cisco = Number(user?.cisco_code ?? user?.cisco ?? 0) || 0;
+        dren = Number(user?.dren ?? 0) || 0;
+        cisco = Number(user?.cisco ?? 0) || 0;
         if (dren <= 0 || cisco <= 0) {
           toast.error("Périmètre CISCO du compte introuvable");
           return false;
@@ -4133,7 +4138,7 @@ const SIG = () => {
               )}
             </div>
             <DialogFooter>
-              <Button onClick={handleApplyFilters} disabled={loading || sigActionLocked}>
+              <Button onClick={() => { void handleApplyFilters(); }} disabled={loading || sigActionLocked}>
                 {loading ? (
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                 ) : (

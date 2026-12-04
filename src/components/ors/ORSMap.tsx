@@ -941,7 +941,7 @@ export const ORSMap = ({
     const radiusKm = aireRadius / 1000;
     // Les API peuvent renvoyer les coordonnées en chaînes numériques.
     const validEtabs = aireSourceEtablissements.filter((e) => {
-      if (e.longitude == null || e.latitude == null || e.longitude === "" || e.latitude === "") return false;
+      if (e.longitude == null || e.latitude == null || String(e.longitude) === "" || String(e.latitude) === "") return false;
       const lng = Number(e.longitude);
       const lat = Number(e.latitude);
       return Number.isFinite(lng) && Number.isFinite(lat) && lng >= -180 && lng <= 180 && lat >= -90 && lat <= 90;

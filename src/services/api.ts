@@ -537,6 +537,7 @@ export const orsLyceeApi = {
 
 // ===== Diagnostic API (dataset officiel MEN, base de données DPE) =====
 export interface DiagnosticDataset {
+  warnings?: string[];
   scope: { codeDren: number; codeCisco: number };
   years: number[];
   population: Record<string, any>;
@@ -547,6 +548,8 @@ export interface DiagnosticDataset {
 
 // Dashboard API - Uses direct database connection
 export const dashboardApi = {
+  saveYears: (years: number[] | null, sessionToken: string) =>
+    fetchDBPost<{ saved: boolean }>('saveDashboardYears', { years, sessionToken }),
   getDrens: () => fetchDB<Dren[]>('getDrens'),
   getCiscos: (codeDren: number) => fetchDB<Cisco[]>('getCiscos', { code_dren: codeDren }),
   getStatsEtablissements: (codeDren: number, codeCisco: number, secteur: number) =>
@@ -915,8 +918,8 @@ export const besoinsApi = {
 
 // Diagnostic API - Based on src/diagnostic/urls.py
 export const diagnosticApi = {
-  getDataset: (codeDren: number, codeCisco: number) =>
-    fetchDB<DiagnosticDataset>('getDiagnosticDataset', { code_dren: codeDren, code_cisco: codeCisco }),
+  getDataset: (codeDren: number, codeCisco: number, sessionToken: string) =>
+    fetchDBPost<DiagnosticDataset>('getDiagnosticDataset', { codeDren, codeCisco, sessionToken }),
   getDrens: () => fetchDB<Dren[]>('getDrens'),
   getCiscos: (codeDren: number) => fetchDB<Cisco[]>('getCiscos', { code_dren: codeDren }),
   getDiagnostic: (codeDren: number, codeCisco: number) =>

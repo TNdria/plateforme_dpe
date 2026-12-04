@@ -4,6 +4,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { Client } from "https://deno.land/x/postgres@v0.17.0/mod.ts";
 import { executeDiagnosticDataset } from "./diagnostic.ts";
+import { saveDashboardYears } from './dashboardSettings.ts';
 import {
   MIN_DONNEES_ANNEE,
   buildDonneesRecentSql,
@@ -18,7 +19,7 @@ import {
   importTdbRows, latestTdbRow, ensureTdbTables, isTdbTable, updateTdbRow, insertTdbRow, listTdbRows,
   type TdbTable,
 } from "./tdbStore.ts";
-const VERSION = "v64-20261113-annee-scolaire-2026";
+const VERSION = "v69-20261203-download-hierarchy";
 
 // Année scolaire de repli (libellé 2025-2026) pour les appels sans `annee`.
 const DEFAULT_ANNEE_SCOLAIRE = 2026;
@@ -771,16 +772,42 @@ serve(async (req: Request) => {
 
 
     switch (action) {
+      case 'saveDashboardYears': {
+        try { return await saveDashboardYears(req, client); }
+        finally { await client.end(); }
+      }
       case "authorizeTdbDownload": {
         const body = await req.json();
         const session = await verifyTdbSession(typeof body.sessionToken === 'string' ? body.sessionToken : '', Deno.env.get('TDB_SESSION_SECRET') || '');
         let account: any = null;
         if (session) {
-          const users = await client.queryObject('SELECT password, is_active, is_staff, is_superuser, dren, cisco FROM login_customuser WHERE id = $1', [session.sub]);
+          // Colonnes de rattachement optionnelles (ZAP / École) si le schéma les possède.
+          const colRows = await client.queryObject(
+            `SELECT column_name FROM information_schema.columns WHERE table_name = 'login_customuser' AND column_name IN ('zap','code_zap','etab','code_etab','ecole')`);
+          const cols = new Set((colRows.rows as any[]).map(r => r.column_name));
+          const zapCol = cols.has('zap') ? 'zap' : cols.has('code_zap') ? 'code_zap' : null;
+          const etabCol = cols.has('etab') ? 'etab' : cols.has('code_etab') ? 'code_etab' : cols.has('ecole') ? 'ecole' : null;
+          const users = await client.queryObject(
+            `SELECT password, is_active, is_staff, is_superuser, dren, cisco${zapCol ? `, "${zapCol}"::text AS zap` : ''}${etabCol ? `, "${etabCol}"::text AS etab` : ''} FROM login_customuser WHERE id = $1`,
+            [session.sub]);
           const candidate: any = users.rows[0];
           if (candidate && await passwordMatchesSession(candidate.password, session.fingerprint)) account = candidate;
         }
-        const allowed = canDownloadTdb(account, { level: body.level, code: Number(body.code) });
+        const target = { level: String(body.level), code: Number(body.code) };
+        let parents: any = {};
+        if (account && !account.is_superuser && !account.is_staff && Number.isSafeInteger(target.code) && target.code > 0) {
+          const col = target.level === 'CISCO' ? 'CODE_CISCO' : target.level === 'ZAP' ? 'CODE_ZAP' : target.level === 'ÉCOLE' ? 'CODE_ETAB' : 'CODE_DREN';
+          // Filiation de l'entité demandée dans la collecte la plus récente où elle figure ; ambiguïté = refus.
+          const rel = await client.queryObject(
+            `SELECT DISTINCT "CODE_DREN"::bigint AS dren, ${target.level === 'DREN' ? 'NULL' : '"CODE_CISCO"::bigint'} AS cisco,
+                    ${['ZAP','ÉCOLE'].includes(target.level) ? '"CODE_ZAP"::bigint' : 'NULL'} AS zap
+               FROM fpe_a1 WHERE "${col}" = $1
+                AND "ANNEE_SCOLAIRE" = (SELECT MAX("ANNEE_SCOLAIRE") FROM fpe_a1 WHERE "${col}" = $1)`,
+            [target.code]);
+          const rows = rel.rows as any[];
+          if (rows.length === 1) parents = { dren: Number(rows[0].dren), cisco: Number(rows[0].cisco), zap: Number(rows[0].zap) };
+        }
+        const allowed = canDownloadTdb(account, target, parents);
         await client.end();
         return new Response(JSON.stringify({ allowed }), { status: allowed ? 200 : 403, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
       }

@@ -164,7 +164,7 @@ export function ZoneInfosORS({
     code: etablissement.CODE_ETAB,
     codeDren: numericValue(get("CODE_DREN", "code_dren")),
     codeCisco: numericValue(get("CODE_CISCO", "code_cisco")),
-    sigLevel: get("sigLevel"),
+    sigLevel: numericValue(get("sigLevel")),
   };
 
   return (

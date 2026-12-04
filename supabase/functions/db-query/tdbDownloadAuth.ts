@@ -1,58 +1,62 @@
+export type TdbLevel = 'DREN' | 'CISCO' | 'ZAP' | 'ÉCOLE';
+export type TdbTerritory = Partial<Record<TdbLevel, number>>;
+export const administrativeCode = (value: unknown): number | null => asPositiveInteger(value);
+
 export type TdbDownloadTarget = { level: string; code: number };
-export type DownloadAccount = { is_active: boolean; is_staff?: boolean; is_superuser?: boolean; dren?: unknown; cisco?: unknown };
+export type DownloadAccount = {
+  is_active: boolean; is_staff?: boolean; is_superuser?: boolean;
+  dren?: unknown; cisco?: unknown; zap?: unknown; etab?: unknown;
+};
+/**
+ * Rattachement réel de l'entité demandée, résolu en base côté serveur
+ * (DREN → CISCO → ZAP → École). Sans rattachement connu, on refuse.
+ */
+export type TdbTargetParents = { dren?: number | null; cisco?: number | null; zap?: number | null; etab?: number | null };
+
+const LEVELS = ['DREN', 'CISCO', 'ZAP', 'ÉCOLE'] as const;
+const RANK: Record<string, number> = { DREN: 0, CISCO: 1, ZAP: 2, 'ÉCOLE': 3 };
 
 function asPositiveInteger(value: unknown): number | null {
   const number = Number(value);
   return Number.isSafeInteger(number) && number > 0 ? number : null;
 }
 
-function withinAdministrativeScope(scope: number, targetCode: number, level: string): boolean {
-  if (!Number.isSafeInteger(targetCode) || targetCode <= 0) return false;
-  const scopeText = String(scope);
-  const targetText = String(targetCode);
-
-  if (targetText === scopeText) return true;
-
-  if (level === 'DREN') return false;
-  return targetText.startsWith(scopeText);
+/** Niveau le plus fin du compte : École > ZAP > CISCO > DREN. */
+export function accountScope(account: DownloadAccount): { level: string; code: number } | null {
+  const etab = asPositiveInteger(account.etab);
+  if (etab) return { level: 'ÉCOLE', code: etab };
+  const zap = asPositiveInteger(account.zap);
+  if (zap) return { level: 'ZAP', code: zap };
+  const cisco = asPositiveInteger(account.cisco);
+  if (cisco) return { level: 'CISCO', code: cisco };
+  const dren = asPositiveInteger(account.dren);
+  if (dren) return { level: 'DREN', code: dren };
+  return null;
 }
 
-// DREN and CISCO users can access any TDB in their own hierarchy branch.
-// Example: a DREN 11 user may open DREN 11, CISCO 110, ZAP 110040, and ÉCOLE 110040002.
-// A CISCO 110 user may open CISCO 110, ZAP 110040, and ÉCOLE 110040002,
-// and still see the DREN report for their DREN.
-export function canDownloadTdb(account: DownloadAccount | null, target: TdbDownloadTarget): boolean {
+// Un compte peut télécharger le document de son entité et de toutes les
+// entités subordonnées, jamais celui d'une entité de niveau supérieur ni d'une
+// autre branche. La filiation vient de la base (pas des préfixes de codes).
+export function canDownloadTdb(
+  account: DownloadAccount | null,
+  target: TdbDownloadTarget,
+  parents: TdbTargetParents = {},
+): boolean {
   if (!account?.is_active || !Number.isSafeInteger(target.code) || target.code <= 0 ||
-      !['DREN', 'CISCO', 'ZAP', 'ÉCOLE'].includes(target.level)) return false;
+      !(LEVELS as readonly string[]).includes(target.level)) return false;
   if (account.is_superuser || account.is_staff) return true;
 
-  const targetCode = Number(target.code);
-  const dren = asPositiveInteger(account.dren);
-  const cisco = asPositiveInteger(account.cisco);
+  const scope = accountScope(account);
+  if (!scope) return false;
+  if (RANK[target.level] < RANK[scope.level]) return false;
+  if (target.level === scope.level) return target.code === scope.code;
 
-  const hasDrenScope = dren !== null && (
-    (target.level === 'DREN' && targetCode === dren) ||
-    (target.level === 'CISCO' && withinAdministrativeScope(dren, targetCode, target.level)) ||
-    (['ZAP', 'ÉCOLE'].includes(target.level) && 
-      withinAdministrativeScope(dren, targetCode, target.level) && 
-      !targetCode.toString().startsWith(dren.toString() + '1'))
-  );
-
-  // hasCiscoScope: CISCO users can access their exact CISCO code,
-  // and ZAP/ÉCOLE codes in their CISCO perimeter.
-  // Importantly, CISCO users should NOT be able to access other CISCO codes
-  // through the DREN administrative scope.
-  const hasCiscoScope = cisco !== null && (
-    (target.level === 'CISCO' && targetCode === cisco) ||
-    (target.level !== 'CISCO' && ['ZAP', 'ÉCOLE'].includes(target.level) && withinAdministrativeScope(cisco, targetCode, target.level))
-  );
-
-  // If the user has a CISCO code, DREN admin scope for CISCO targets is not applicable
-  // This prevents CISCO 110 from accessing CISCO 111 etc. through DREN admin scope.
-  // CISCO users can still access DREN reports in their admin perimeter.
-  const effectiveHasDrenScope = hasDrenScope && !(cisco !== null && target.level === 'CISCO');
-
-  return effectiveHasDrenScope || hasCiscoScope;
+  const chain: Record<string, number | null> = {
+    DREN: asPositiveInteger(parents.dren),
+    CISCO: asPositiveInteger(parents.cisco),
+    ZAP: asPositiveInteger(parents.zap),
+  };
+  return chain[scope.level] === scope.code;
 }
 
 const encoder = new TextEncoder();

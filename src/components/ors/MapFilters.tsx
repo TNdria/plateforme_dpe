@@ -8,6 +8,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Filter, Download, Loader2, X, Lock } from "lucide-react";
+import { MapSearch } from "./MapSearch";
+import type { Etablissement } from "@/hooks/useMapData";
+export type TableBancFilter = "tous" | "besoin" | "sans_besoin";
+
 import { DREN, CISCO } from "@/hooks/useMapData";
 
 export interface LayerVisibility {
@@ -20,6 +24,8 @@ export interface LayerVisibility {
 }
 
 interface MapFiltersProps {
+  searchItems?: Etablissement[];
+  onSearchSelect?: (item: Etablissement) => void;
   niveau?: string;
   aireRecrutementMeters?: number;
   drens: DREN[];
@@ -42,6 +48,8 @@ interface MapFiltersProps {
 }
 
 export const MapFilters = ({
+  searchItems = [],
+  onSearchSelect,
   drens,
   ciscos,
   selectedDren,
@@ -77,6 +85,9 @@ export const MapFilters = ({
       </div>
 
       <div className="p-3 space-y-3">
+        {onSearchSelect && (
+          <MapSearch searchItems={searchItems} villages={[]} onSearchSelect={onSearchSelect} onVillageSelect={() => {}} showTitle={false} />
+        )}
         {/* DREN Select */}
         <div className="space-y-1">
           <label className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1">

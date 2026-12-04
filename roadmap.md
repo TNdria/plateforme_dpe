@@ -60,3 +60,8 @@
 - [x] Cartes Données : une carte par onglet (Établissements / Élèves / Personnels),Public / Privé / Total, et détail Personnels avec Fonctionnaires, ENF, Subventionnés et Non subventionnés ; colonne FRAM vide affichée « — » ; 6 tests réussis et ANALAMANGA 2025 vérifié.
 
 - [x] Vérifier la capture PNG de la carte thématique : export aligné sur l'affichage (écart moyen 4/255), tuiles complètes, aucun libellé dupliqué ; conversion des transformations refaite pour rester testable, 168 tests réussis.
+
+## Erreurs de compilation — 3 décembre 2026
+- [x] Sécuriser uniquement les neuf alertes sélectionnées : protection des mots de passe activée, sept copies TDB Cloud fermées, paramètres partagés modifiables uniquement après validation administrateur ; 28 tests réussis, refus directs et faux compte vérifiés, scan de contrôle sans alerte et statuts traités.
+- [ ] Vérifier la sauvegarde des années dans deux navigateurs avec un vrai compte administrateur Django ; session administrateur indisponible.
+- [x] Corriger les contrats Diagnostic/ORS/SIG, les exports de types serveur et les entrées de modèle inutilisées ; compilation verte, 32 tests réussis, accueil affiché sans erreur JavaScript.

@@ -18,17 +18,18 @@ export type Database = {
         Row: {
           key: string
           updated_at: string
-          value: Json
+          value: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           key: string
           updated_at?: string
-          value: Json
+          value: NonNullable<Json>
         }
         Update: {
           key?: string
           updated_at?: string
-          value?: Json
+          value?: NonNullable<Json>
         }
         Relationships: []
       }
@@ -42,6 +43,7 @@ export type Database = {
           status: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -144,6 +146,7 @@ export type Database = {
           txRetentionGarcons: number | null
           txRetentionTotal: number | null
         }
+        ComputedFields: never
         Insert: {
           CISCO?: string | null
           CODE_CISCO?: number | null
@@ -388,6 +391,7 @@ export type Database = {
           txRetentionGarcons: number | null
           txRetentionTotal: number | null
         }
+        ComputedFields: never
         Insert: {
           CODE_DREN?: number | null
           DREN?: string | null
@@ -637,6 +641,7 @@ export type Database = {
           txRetentionTotal: number | null
           ZAP: string | null
         }
+        ComputedFields: never
         Insert: {
           CISCO?: string | null
           CODE_CISCO?: number | null
@@ -828,6 +833,7 @@ export type Database = {
           status: string
           table_name: string
         }
+        ComputedFields: never
         Insert: {
           batch_ts_end: string
           batch_ts_start: string
@@ -933,6 +939,7 @@ export type Database = {
           txRetentionGarcons: number | null
           txRetentionTotal: number | null
         }
+        ComputedFields: never
         Insert: {
           code_mada?: number | null
           ecole_continue?: number | null
@@ -1113,6 +1120,7 @@ export type Database = {
           SECTEUR: string | null
           ZAP: string | null
         }
+        ComputedFields: never
         Insert: {
           ALTITUDE?: number | null
           CISCO?: string | null
@@ -1241,6 +1249,7 @@ export type Database = {
           txRetentionTotal: number | null
           ZAP: string | null
         }
+        ComputedFields: never
         Insert: {
           CISCO?: string | null
           CODE_CISCO?: number | null

@@ -7,6 +7,7 @@ import {
   MapPin,
   Sparkles,
 } from "lucide-react";
+import type { Village } from "@/hooks/useMapData";
 import type { Etablissement } from "@/hooks/useMapData";
 import type { VillageEligibleNouvelleCreationFeatureCollection } from "@/services/api";
 import type { NcAnalysis } from "./nouvelleCreation";
@@ -17,8 +18,10 @@ interface ORSAnalysisPanelProps {
   colleges: Etablissement[];
   lycees: Etablissement[];
   /** Résultat Nouvelle Création : null pour Collège et Lycée. */
-  nc: NcAnalysis | null;
-  villagesEligiblesNouvelleCreation: VillageEligibleNouvelleCreationFeatureCollection;
+  nc?: NcAnalysis | null;
+  villages?: Village[];
+  radius?: number;
+  villagesEligiblesNouvelleCreation?: VillageEligibleNouvelleCreationFeatureCollection;
 }
 
 type EligibilityState = true | false | undefined;
@@ -82,7 +85,7 @@ export const ORSAnalysisPanel = ({
 
   const ncCandidates =
     type === "primaire"
-      ? villagesEligiblesNouvelleCreation.features
+      ? (villagesEligiblesNouvelleCreation?.features ?? [])
       : [];
 
   const ncCorrespondances = ncCandidates.filter(

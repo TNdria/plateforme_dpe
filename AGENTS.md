@@ -26,3 +26,8 @@
 - The ministry server no longer has an `examen_cepe` table; aggregate CEPE counts from `examen_cepe_candidates` (one row per candidate) in separate subqueries to avoid eleve×teacher×candidate cartesian products, and compute DREN TNS/TNA from the `T<grade>_<G/F>_<age>ANS` columns of `fpe_e1` returned as `eleves_6_10ans`/`nouveaux_cp1_6ans`.
 - Keep public/privé sector grouping and personnel breakdowns in `src/utils/donneesSectors.ts` so card sums stay testable, and render a column with no value anywhere in the perimeter as unknown instead of zero.
 - Extract map-capture translations by parsing the transform string in `src/utils/mapCapture.ts` instead of relying on `DOMMatrix`, because the test environment lacks that API and the capture alignment must stay verifiable.
+
+- Authorize TDB downloads by the account's finest scope (École > ZAP > CISCO > DREN) against the target's parentage resolved server-side from the latest collection, never code prefixes; ambiguous or unknown parentage is denied so URL tampering cannot widen access.
+
+- Keep the active React/Vite BrowserRouter entry; remove unused TanStack Start template entries rather than install a second routing runtime, to avoid competing application shells.
+- Keep unused Cloud TDB snapshots inaccessible to client roles; shared Dashboard years are read-only to clients and written via a signed session with freshly validated ministry superuser privileges, preserving cross-browser settings without public writes.

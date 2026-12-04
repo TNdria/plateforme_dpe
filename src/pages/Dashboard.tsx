@@ -10,6 +10,7 @@ import { dashboardApi, Dren, Cisco } from "@/services/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { DEFAULT_SCHOOL_YEAR } from "@/utils/anneeScolaire";
+import { toast } from 'sonner';
 
 const YEARS_STORAGE_KEY = "dpe_dashboard_enabled_years";
 const YEARS_SETTINGS_KEY = "dashboard_enabled_years";
@@ -53,7 +54,7 @@ const diplomeColor = (name: string) => {
 };
 
 const Dashboard = () => {
-  const { user } = useAuth();
+  const { user, sessionToken } = useAuth();
   const isAdmin = !!user?.is_superuser;
 
   const [drens, setDrens] = useState<Dren[]>([]);
@@ -160,26 +161,25 @@ const Dashboard = () => {
 
   const saveYears = async () => {
     const arr = Array.from(draftYears).sort((a, b) => a - b);
-    setEnabledYears(arr);
-    try { localStorage.setItem(YEARS_STORAGE_KEY, JSON.stringify(arr)); } catch {/* ignore */}
-    setYearsDialogOpen(false);
-    // Persistance serveur (partagée entre navigateurs/utilisateurs)
     try {
-      await (supabase as any)
-        .from("app_settings")
-        .upsert({ key: YEARS_SETTINGS_KEY, value: arr, updated_at: new Date().toISOString() }, { onConflict: "key" });
+      if (!sessionToken) throw new Error('Session expirée.');
+      await dashboardApi.saveYears(arr, sessionToken);
+      setEnabledYears(arr);
+      try { localStorage.setItem(YEARS_STORAGE_KEY, JSON.stringify(arr)); } catch {/* ignore */}
+      setYearsDialogOpen(false);
     } catch (err) {
-      console.warn("Impossible d'enregistrer la sélection d'années côté serveur:", err);
+      toast.error("Impossible d’enregistrer les années scolaires. Vérifiez votre connexion et vos droits.");
     }
   };
 
   const resetYears = async () => {
-    setEnabledYears(null);
-    try { localStorage.removeItem(YEARS_STORAGE_KEY); } catch {/* ignore */}
-    setYearsDialogOpen(false);
     try {
-      await (supabase as any).from("app_settings").delete().eq("key", YEARS_SETTINGS_KEY);
-    } catch {/* ignore */}
+      if (!sessionToken) throw new Error('Session expirée.');
+      await dashboardApi.saveYears(null, sessionToken);
+      setEnabledYears(null);
+      try { localStorage.removeItem(YEARS_STORAGE_KEY); } catch {/* ignore */}
+      setYearsDialogOpen(false);
+    } catch { toast.error("Impossible de réinitialiser les années scolaires."); }
   };
 
   // Fetch CISCOs when DREN changes
