@@ -4,8 +4,6 @@ import {
   TileLayer,
   GeoJSON,
   Marker,
-  Popup,
-  Tooltip,
   useMap,
   LayersControl,
   useMapEvents,
@@ -49,6 +47,15 @@ import {
 } from "lucide-react";
 import { datavizApi } from "@/services/api";
 import { getSchoolLevelIconHtml } from "@/lib/etablissementIcons";
+import { MarkerTooltip } from "@/components/map/tooltip/MarkerTooltip";
+import { useMarkerTooltip } from "@/components/map/tooltip/useMarkerTooltip";
+import {
+  createEstablishmentTooltip,
+  createDRENTooltip,
+  createCISCOTooltip,
+  createCommuneTooltip,
+} from "@/components/map/tooltip/markerTooltip.adapters";
+
 import { SchoolLevelIcon } from "@/components/SchoolLevelIcon";
 import html2canvas from "html2canvas";
 import { toast } from "sonner";
@@ -59,6 +66,8 @@ import {
   type Niveau,
   getSliderDefaults,
   calculateRatio,
+  getRatioStatus,
+  getBoundsLabel,
   getThematicColor,
   getThemeUnit,
   isPercentageTheme,
@@ -368,59 +377,11 @@ const EXCEL_COLORS = {
   missing: "FF9CA3AF",
 } as const;
 
-/** Construit le HTML de l'info-bulle (code, nom, champs sources, valeur indicatif) */
-function buildTooltipHtml(opts: {
-  codeLabel: string;
-  code: string | number;
-  nameLabel: string;
-  name: string;
-  themeLabel: string;
-  theme: string;
-  stat: Record<string, unknown> | null | undefined;
-  displayUnit: string;
-}): string {
-  const { codeLabel, code, nameLabel, name, themeLabel, theme, stat, displayUnit } = opts;
-  const ind = getIndicator(theme);
-  const ratio = stat && theme !== "0" ? calculateRatio(stat, theme) : null;
-
-  let rows = `
-    <div style="font-size:11px;line-height:1.45;min-width:160px">
-      <div><span style="color:#666">${codeLabel} :</span> <strong>${code ?? "—"}</strong></div>
-      <div><span style="color:#666">${nameLabel} :</span> <strong>${name || "—"}</strong></div>
-  `;
-
-  if (stat && ind?.sourceFields?.length) {
-    ind.sourceFields.forEach((f) => {
-      const label = ind.sourceFieldLabels?.[f] || f;
-      const val = stat[f];
-      const display =
-        val === null || val === undefined || val === ""
-          ? "—"
-          : typeof val === "number"
-            ? Number(val).toLocaleString("fr-FR")
-            : String(val);
-      rows += `<div><span style="color:#666">${label} :</span> ${display}</div>`;
-    });
-  }
-
-  if (ratio !== null && Number.isFinite(ratio)) {
-    rows += `<div style="margin-top:4px;border-top:1px solid #ddd;padding-top:4px">
-      <span style="color:#666">${themeLabel || "Indicateur"} :</span>
-      <strong style="font-variant-numeric:tabular-nums">${formatThemeValue(ratio, theme)}${displayUnit}</strong>
-    </div>`;
-  } else if (stat && theme !== "0") {
-    rows += `<div style="margin-top:4px;border-top:1px solid #ddd;padding-top:4px;color:#6b7280">
-      ${themeLabel || "Indicateur"} : donnée indisponible
-    </div>`;
-  }
-
-  rows += `</div>`;
-  return rows;
-}
-
 // ─── Composant principal ────────────────────────────────────────────────────
 
 const DataViz = () => {
+  const { activeTooltip, showTooltip, hideTooltip } = useMarkerTooltip();
+
   const [niveau, setNiveau] = useState<Niveau>("prescolaire");
   const [theme, setTheme] = useState("0");
   const [loading, setLoading] = useState(false);
@@ -618,7 +579,7 @@ const DataViz = () => {
       toast.warning(
         selectedIndicator.mappingStatus === "ambiguous"
           ? "La formule ou le libellé de cet indicateur nécessite un arbitrage."
-          : "Les données sources de cet indicateur seront raccordées pendant la phase backend.",
+          : "Le calcul de cet indicateur est en cours de validation et ne peut pas encore être utilisé.",
       );
     }
     const requestId = ++dataRequestIdRef.current;
@@ -911,33 +872,39 @@ const DataViz = () => {
 
   // ── Export dataset ──────────────────────────────────────────────────────
 
-  const getZoneCodeKey = (): string => {
-    if (showEtab) return "CODE_ETAB";
-    if (activeLayer === "commune") return "CODE_COMMUNE";
-    if (activeLayer === "cisco") return "CODE_CISCO";
-    return "CODE_DREN";
+  const getExportHierarchy = (): { key: string; header: string }[] => {
+    const hierarchy: { key: string; header: string }[] = [
+      { key: "CODE_DREN", header: "Code_DREN" },
+      { key: "DREN", header: "DREN" },
+    ];
+
+    if (showEtab || activeLayer === "cisco" || activeLayer === "commune") {
+      hierarchy.push(
+        { key: "CODE_CISCO", header: "Code_CISCO" },
+        { key: "CISCO", header: "CISCO" },
+      );
+    }
+
+    if (showEtab || activeLayer === "commune") {
+      hierarchy.push(
+        { key: "CODE_COMMUNE", header: "Code_COMMUNE" },
+        { key: "COMMUNE", header: "COMMUNE" },
+      );
+    }
+
+    if (showEtab) {
+      hierarchy.push(
+        { key: "CODE_ETAB", header: "Code_ETAB" },
+        { key: "NOM_ETAB", header: "ETABLISSEMENT" },
+      );
+    }
+
+    return hierarchy;
   };
 
-  const getZoneNameKey = (): string | null => {
-    if (showEtab) return "NOM_ETAB";
-    if (activeLayer === "commune") return "NOM_COMMUNE";
-    if (activeLayer === "cisco") return "NOM_CISCO";
-    return "NOM_DREN";
-  };
-
-  const getZoneCodeHeader = (): string => {
-    if (showEtab) return "Code_ETAB";
-    if (activeLayer === "commune") return "Code_COMMUNE";
-    if (activeLayer === "cisco") return "Code_CISCO";
-    return "Code_DREN";
-  };
-
-  const getZoneNameHeader = (): string => {
-    if (showEtab) return "ETABLISSEMENT";
-    if (activeLayer === "commune") return "COMMUNE";
-    if (activeLayer === "cisco") return "CISCO";
-    return "DREN";
-  };
+  const ptg = isPercentageTheme(appliedTheme) ? "%" : "";
+  const unit = getThemeUnit(appliedTheme);
+  const displayUnit = ptg || unit;
 
   const activeExportDataset = useMemo(() => {
     type ExportRow = Record<string, string | number | null>;
@@ -948,10 +915,7 @@ const DataViz = () => {
     const [minBound, maxBound] = appliedBounds;
     const sourceFields = ind?.sourceFields ?? [];
     const sourceLabels = ind?.sourceFieldLabels ?? {};
-    const codeKey = getZoneCodeKey();
-    const nameKey = getZoneNameKey();
-    const codeHeader = getZoneCodeHeader();
-    const nameHeader = getZoneNameHeader();
+    const hierarchy = getExportHierarchy();
     const pol = getThemePolarity(appliedTheme);
 
     const buildRows = (
@@ -969,27 +933,24 @@ const DataViz = () => {
         colorClasses.push(cls);
 
         const out: ExportRow = {};
-        const codeVal =
-          row[codeKey] ??
-          row.CODE_DREN ??
-          row.CODE_CISCO ??
-          row.CODE_COMMUNE ??
-          row.CODE_ETAB ??
-          row.code ??
-          "";
-        out[codeHeader] = codeVal;
 
-        if (nameKey) {
-          const nameVal =
-            row[nameKey] ??
-            row.NOM_DREN ??
-            row.NOM_CISCO ??
-            row.NOM_COMMUNE ??
-            row.NOM_ETAB ??
-            row.NAME ??
+        hierarchy.forEach(({ key, header }) => {
+          const aliases: Record<string, string[]> = {
+            DREN: ["NOM_DREN", "NAME"],
+            CISCO: ["NOM_CISCO"],
+            COMMUNE: ["NOM_COMMUNE"],
+            NOM_ETAB: ["ETAB", "NAME"],
+          };
+
+          const value =
+            row[key] ??
+            (aliases[key] ?? []).map((alias) => row[alias]).find(
+              (candidate) => candidate !== null && candidate !== undefined
+            ) ??
             "";
-          out[nameHeader] = nameVal ?? "";
-        }
+
+          out[header] = value;
+        });
 
         sourceFields.forEach((f) => {
           const label = sourceLabels[f] || f;
@@ -998,6 +959,7 @@ const DataViz = () => {
 
         const exportVal = formatExportValue(ratio, appliedTheme);
         out["Valeur indicatif"] = exportVal;
+        out["Statut calcul"] = getRatioStatus(row, appliedTheme).message;
 
         rows.push(out);
       });
@@ -1034,11 +996,16 @@ const DataViz = () => {
         niveau_code: niveau,
         borne_min: minBound,
         borne_max: maxBound,
-        plage: `Plage : ${minBound} - ${maxBound}`,
-        polarity: pol,
+        plage: getBoundsLabel(
+          minBound,
+          maxBound,
+          (value) => formatThemeValue(value, appliedTheme),
+          displayUnit,
+        ),
         formula: ind?.formula ?? "",
-        mapping_status: ind?.mappingStatus ?? "pending",
-        mapping_note: ind?.mappingNote ?? null,
+        polarity: pol,
+        mapping_status: ind?.mappingStatus ?? "unknown",
+        mapping_note: ind?.mappingNote ?? "",
       },
     };
   }, [
@@ -1051,6 +1018,7 @@ const DataViz = () => {
     appliedTheme,
     appliedBounds,
     niveau,
+    displayUnit,
   ]);
 
   const buildExportFilename = (ext: string) => {
@@ -1074,10 +1042,7 @@ const DataViz = () => {
       ["Borne minimale", meta.borne_min],
       ["Borne maximale", meta.borne_max],
       ["Plage", meta.plage],
-      ["Polarité", meta.polarity],
       ["Formule", meta.formula],
-      ["Statut du mapping", meta.mapping_status],
-      ["Note du mapping", meta.mapping_note],
     ];
     const csvCell = (value: unknown) =>
       `"${String(value ?? "").replace(/"/g, '""')}"`;
@@ -1130,10 +1095,7 @@ const DataViz = () => {
         { label: "Borne minimale", value: meta.borne_min },
         { label: "Borne maximale", value: meta.borne_max },
         { label: "Plage", value: meta.plage },
-        { label: "Polarité", value: meta.polarity },
         { label: "Formule", value: meta.formula },
-        { label: "Statut du mapping", value: meta.mapping_status },
-        { label: "Note du mapping", value: meta.mapping_note ?? "" },
       ]);
       metadataWs.getRow(1).font = { bold: true };
       metadataWs.views = [{ state: "frozen", ySplit: 1 }];
@@ -1272,7 +1234,7 @@ const DataViz = () => {
         ...r,
         _couleur:
           colorClasses[i] === "missing"
-            ? "non renseigné"
+            ? "donnée absente ou non calculable"
             : colorClasses[i] === "inf"
               ? "blanc"
               : colorClasses[i] === "sup"
@@ -1346,10 +1308,10 @@ const DataViz = () => {
 
   const drenStyle = useCallback(
     (feature: any) => {
-      if (appliedTheme === "0" || !drenStatsByCode.size) return STYLE_DREN;
+      if (appliedTheme === "0") return STYLE_DREN;
       const code = feature?.properties?.CODE;
       const stat = drenStatsByCode.get(normalizeZoneCode(code));
-      if (!stat) return STYLE_DREN;
+      if (!stat) return { ...STYLE_DREN, fillColor: "#9CA3AF", fillOpacity: 1 };
       const ratio = calculateRatio(stat, appliedTheme);
       const color = getThematicColor(ratio, appliedBounds[0], appliedBounds[1], polarity);
       return { ...STYLE_DREN, fillColor: color, fillOpacity: 1 };
@@ -1359,10 +1321,10 @@ const DataViz = () => {
 
   const ciscoStyle = useCallback(
     (feature: any) => {
-      if (appliedTheme === "0" || !ciscoStatsByCode.size) return STYLE_CISCO;
+      if (appliedTheme === "0") return STYLE_CISCO;
       const code = feature?.properties?.CODE;
       const stat = ciscoStatsByCode.get(normalizeZoneCode(code));
-      if (!stat) return STYLE_CISCO;
+      if (!stat) return { ...STYLE_CISCO, fillColor: "#9CA3AF", fillOpacity: 1 };
       const ratio = calculateRatio(stat, appliedTheme);
       const color = getThematicColor(ratio, appliedBounds[0], appliedBounds[1], polarity);
       return { ...STYLE_CISCO, fillColor: color, fillOpacity: 1 };
@@ -1387,10 +1349,10 @@ const DataViz = () => {
           weight: 1.5,
         };
       }
-      if (appliedTheme === "0" || !communeStatsByCode.size) return STYLE_COMMUNE;
+      if (appliedTheme === "0") return STYLE_COMMUNE;
       const code = feature?.properties?.CODE;
       const stat = communeStatsByCode.get(normalizeZoneCode(code));
-      if (!stat) return STYLE_COMMUNE;
+      if (!stat) return { ...STYLE_COMMUNE, fillColor: "#9CA3AF", fillOpacity: 1 };
       const ratio = calculateRatio(stat, appliedTheme);
       const color = getThematicColor(ratio, appliedBounds[0], appliedBounds[1], polarity);
       return { ...STYLE_COMMUNE, fillColor: color, fillOpacity: 1 };
@@ -1398,10 +1360,7 @@ const DataViz = () => {
     [appliedTheme, dataCommune, appliedBounds, polarity, showEtab],
   );
 
-  const ptg = isPercentageTheme(appliedTheme) ? "%" : "";
-  const unit = getThemeUnit(appliedTheme);
   const selectedThemeLabel = THEMES.find((t) => t.value === appliedTheme)?.label || "";
-  const displayUnit = ptg || unit;
 
   const legendLabels = useMemo(() => {
     if (appliedTheme === "0") return null;
@@ -1414,107 +1373,191 @@ const DataViz = () => {
     );
   }, [appliedTheme, appliedBounds, polarity, displayUnit]);
 
-  // ── onEachFeature : info-bulles au survol ───────────────────────────────
+  // ── Tooltips DATAVIZ : variables utilisées + résultat ────────────────
+  const buildDatavizTooltipFields = useCallback(
+    (stat: Record<string, any> | undefined) => {
+      const indicator = getIndicator(appliedTheme);
+      if (!indicator) return [];
+
+      const variableRows = indicator.sourceFields.map((field) => {
+        const rawValue = stat?.[field];
+        const numericValue =
+          typeof rawValue === "number"
+            ? rawValue
+            : typeof rawValue === "string" && rawValue.trim() !== ""
+              ? Number(rawValue.trim().replace(",", "."))
+              : NaN;
+
+        return {
+          label: indicator.sourceFieldLabels[field] || field,
+          key: `__DATAVIZ_SOURCE_${field}`,
+          value: Number.isFinite(numericValue)
+            ? numericValue.toLocaleString("fr-FR", {
+                maximumFractionDigits: 2,
+              })
+            : "—",
+        };
+      });
+
+      const result = stat ? calculateRatio(stat, appliedTheme) : NaN;
+      const resultValue = Number.isFinite(result)
+        ? `${formatThemeValue(result, appliedTheme)}${displayUnit}`
+        : "—";
+
+      return [
+        ...variableRows,
+        {
+          label: "Résultat",
+          key: "__DATAVIZ_RESULTAT",
+          value: resultValue,
+        },
+      ];
+    },
+    [appliedTheme, displayUnit],
+  );
 
   const onEachDren = useCallback(
     (feature: any, layer: L.Layer) => {
-      const name = feature?.properties?.NAME || "";
-      const code = feature?.properties?.CODE;
-      const stat = drenStatsByCode.get(normalizeZoneCode(code));
-      const html = buildTooltipHtml({
-        codeLabel: "Code_DREN",
-        code,
-        nameLabel: "DREN",
-        name,
-        themeLabel: selectedThemeLabel,
-        theme: appliedTheme,
-        stat,
-        displayUnit,
-      });
-      (layer as any).bindTooltip(html, {
-        permanent: false,
-        direction: "top",
-        sticky: true,
-        opacity: 0.95,
-        className: "dataviz-tooltip",
-      });
-      (layer as any).on("contextmenu", (e: any) => {
-        handleContextMenuOnLayer(parseInt(code), name, e);
+      const properties = feature?.properties || {};
+      const code = normalizeZoneCode(properties.CODE);
+      const stat = drenStatsByCode.get(code);
+      const datavizFields = buildDatavizTooltipFields(stat);
+      const tooltipSource = Object.fromEntries(
+        datavizFields.map((field) => [field.key, field.value]),
+      );
+
+      layer.on("mouseover", () =>
+        showTooltip(
+          layer,
+          createDRENTooltip(
+            { ...properties, ...tooltipSource },
+            {
+              fields: datavizFields.map(({ label, key }) => ({
+                label,
+                key,
+              })),
+            },
+          ),
+        ),
+      );
+
+      layer.on("mouseout", () => hideTooltip(layer));
+
+      layer.on("contextmenu", (e: any) => {
+        const numericCode = Number.parseInt(properties.CODE, 10);
+        if (Number.isFinite(numericCode)) {
+          handleContextMenuOnLayer(
+            numericCode,
+            properties.NAME || "",
+            e,
+          );
+        }
       });
     },
-    [drenStatsByCode, appliedTheme, displayUnit, selectedThemeLabel, handleContextMenuOnLayer],
+    [
+      drenStatsByCode,
+      buildDatavizTooltipFields,
+      showTooltip,
+      hideTooltip,
+      handleContextMenuOnLayer,
+    ],
   );
 
   const onEachCisco = useCallback(
     (feature: any, layer: L.Layer) => {
-      const name = feature?.properties?.NAME || "";
-      const code = feature?.properties?.CODE;
-      const stat = ciscoStatsByCode.get(normalizeZoneCode(code));
-      const html = buildTooltipHtml({
-        codeLabel: "Code_CISCO",
-        code,
-        nameLabel: "CISCO",
-        name,
-        themeLabel: selectedThemeLabel,
-        theme: appliedTheme,
-        stat,
-        displayUnit,
-      });
-      (layer as any).bindTooltip(html, {
-        permanent: false,
-        direction: "top",
-        sticky: true,
-        opacity: 0.95,
-        className: "dataviz-tooltip",
-      });
-      (layer as any).on("contextmenu", (e: any) => {
-        handleContextMenuOnLayer(parseInt(code), name, e);
+      const properties = feature?.properties || {};
+      const code = normalizeZoneCode(properties.CODE);
+      const stat = ciscoStatsByCode.get(code);
+      const datavizFields = buildDatavizTooltipFields(stat);
+      const tooltipSource = Object.fromEntries(
+        datavizFields.map((field) => [field.key, field.value]),
+      );
+
+      layer.on("mouseover", () =>
+        showTooltip(
+          layer,
+          createCISCOTooltip(
+            { ...properties, ...tooltipSource },
+            {
+              fields: [
+                { label: "DREN", key: "DREN" },
+                ...datavizFields.map(({ label, key }) => ({
+                  label,
+                  key,
+                })),
+              ],
+            },
+          ),
+        ),
+      );
+
+      layer.on("mouseout", () => hideTooltip(layer));
+
+      layer.on("contextmenu", (e: any) => {
+        const numericCode = Number.parseInt(properties.CODE, 10);
+        if (Number.isFinite(numericCode)) {
+          handleContextMenuOnLayer(
+            numericCode,
+            properties.NAME || "",
+            e,
+          );
+        }
       });
     },
-    [ciscoStatsByCode, appliedTheme, displayUnit, selectedThemeLabel, handleContextMenuOnLayer],
+    [
+      ciscoStatsByCode,
+      buildDatavizTooltipFields,
+      showTooltip,
+      hideTooltip,
+      handleContextMenuOnLayer,
+    ],
   );
 
   const onEachCommune = useCallback(
     (feature: any, layer: L.Layer) => {
-      // Si les établissements sont affichés : désactiver les events communes
-      // pour que le survol/clic aille aux markers etab
       if (showEtab) {
         (layer as any).off();
-        if ((layer as any).unbindTooltip) (layer as any).unbindTooltip();
-        if ((layer as any).options) (layer as any).options.interactive = false;
-        // Leaflet path
-        if (typeof (layer as any).setStyle === "function") {
-          try {
-            (layer as any).options.interactive = false;
-          } catch {
-            /* ignore */
-          }
+        if ((layer as any).options) {
+          (layer as any).options.interactive = false;
         }
         return;
       }
 
-      const name = feature?.properties?.NAME || "";
-      const code = feature?.properties?.CODE;
-      const stat = communeStatsByCode.get(normalizeZoneCode(code));
-      const html = buildTooltipHtml({
-        codeLabel: "Code_COMMUNE",
-        code,
-        nameLabel: "COMMUNE",
-        name,
-        themeLabel: selectedThemeLabel,
-        theme: appliedTheme,
-        stat,
-        displayUnit,
-      });
-      (layer as any).bindTooltip(html, {
-        permanent: false,
-        direction: "top",
-        sticky: true,
-        opacity: 0.95,
-        className: "dataviz-tooltip",
-      });
+      const properties = feature?.properties || {};
+      const code = normalizeZoneCode(properties.CODE);
+      const stat = communeStatsByCode.get(code);
+      const datavizFields = buildDatavizTooltipFields(stat);
+      const tooltipSource = Object.fromEntries(
+        datavizFields.map((field) => [field.key, field.value]),
+      );
+
+      layer.on("mouseover", () =>
+        showTooltip(
+          layer,
+          createCommuneTooltip(
+            { ...properties, ...tooltipSource },
+            {
+              fields: [
+                { label: "CISCO", key: "CISCO" },
+                ...datavizFields.map(({ label, key }) => ({
+                  label,
+                  key,
+                })),
+              ],
+            },
+          ),
+        ),
+      );
+
+      layer.on("mouseout", () => hideTooltip(layer));
     },
-    [communeStatsByCode, appliedTheme, displayUnit, selectedThemeLabel, showEtab],
+    [
+      showEtab,
+      communeStatsByCode,
+      buildDatavizTooltipFields,
+      showTooltip,
+      hideTooltip,
+    ],
   );
 
   const drenKey = useMemo(
@@ -1631,7 +1674,7 @@ const DataViz = () => {
       const code = normalizeZoneCode(feature?.properties?.CODE);
       const stat = statsByCode.get(code);
 
-      if (!stat) return false;
+      if (!stat) return true;
 
       const ratio = calculateRatio(stat, appliedTheme);
       return !Number.isFinite(ratio);
@@ -1805,14 +1848,18 @@ const DataViz = () => {
 
                 {theme !== "0" && (
                   <div className="space-y-3 p-3 bg-muted/50 rounded-lg">
-                    <Label className="text-xs font-medium">Plage de valeurs (Min - Max)</Label>
-                    <Slider
+                    <Label className="text-xs font-medium">
+                      {sliderValue[0] === sliderValue[1]
+                        ? "Seuil cible (valeur unique)"
+                        : "Plage de valeurs (Min - Max)"}
+                    </Label>
+                    {sliderValue[0] !== sliderValue[1] && <Slider
                       min={sliderRange[0]}
                       max={sliderRange[1]}
                       step={1}
                       value={sliderValue}
                       onValueChange={(v) => setSliderValue(v as [number, number])}
-                    />
+                    />}
                     <div className="grid grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <Label htmlFor="dataviz-min" className="text-xs text-muted-foreground">MIN</Label>
@@ -2106,45 +2153,52 @@ const DataViz = () => {
                   key={`etab-${m.code}-${i}-${etabStatusFilter}-${showEtabNames}-${baseMap}`}
                   position={[m.lat, m.lng]}
                   icon={m.icon}
-                >
-                  {/* Info-bulle au survol */}
-                  <Tooltip direction="top" sticky opacity={0.95} className="dataviz-tooltip">
-                    <div
-                      dangerouslySetInnerHTML={{
-                        __html: buildTooltipHtml({
-                          codeLabel: "Code_ETAB",
-                          code: m.code,
-                          nameLabel: "ÉTABLISSEMENT",
-                          name: m.name,
-                          themeLabel: selectedThemeLabel,
-                          theme: appliedTheme,
-                          stat: m.raw,
-                          displayUnit,
+                  eventHandlers={{
+                    mouseover: (e) => {
+                      const source = m.raw || {};
+                      const datavizFields =
+                        buildDatavizTooltipFields(source);
+
+                      const tooltipSource = {
+                        ...source,
+                        ...Object.fromEntries(
+                          datavizFields.map((field) => [
+                            field.key,
+                            field.value,
+                          ]),
+                        ),
+                      };
+
+                      showTooltip(
+                        e.target,
+                        createEstablishmentTooltip(tooltipSource, {
+                          primaryDetails: [
+                            {
+                              label: "Code établissement",
+                              key: "CODE_ETAB",
+                              format: (value) =>
+                                String(value ?? m.code ?? "—"),
+                            },
+                          ],
+                          fields: [
+                            { label: "Fokontany", key: "FOKONTANY" },
+                            ...datavizFields.map(({ label, key }) => ({
+                              label,
+                              key,
+                            })),
+                          ],
                         }),
-                      }}
-                    />
-                  </Tooltip>
-                  <Popup>
-                    <div
-                      dangerouslySetInnerHTML={{
-                        __html: buildTooltipHtml({
-                          codeLabel: "Code_ETAB",
-                          code: m.code,
-                          nameLabel: "ÉTABLISSEMENT",
-                          name: m.name,
-                          themeLabel: selectedThemeLabel,
-                          theme: appliedTheme,
-                          stat: m.raw,
-                          displayUnit,
-                        }),
-                      }}
-                    />
-                  </Popup>
-                </Marker>
+                      );
+                    },
+                    mouseout: (e) => hideTooltip(e.target),
+                  }}
+                />
               ))}
+
 
             <FitBounds data={activeBoundsData} />
           </MapContainer>
+          <MarkerTooltip activeTooltip={activeTooltip} />
 
         </div>
 

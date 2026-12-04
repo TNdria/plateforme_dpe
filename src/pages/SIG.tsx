@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef, useMemo, type PointerEvent as ReactPointerEvent } from "react";
 import logoMen from "@/assets/logoMen.jpg";
 import logoDpe from "@/assets/logoDpe.jpg";
 import L from "leaflet";
@@ -52,12 +52,22 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import DataActionsBar from "@/components/admin/DataActionsBar";
 import ZoneInfosSIG from "@/components/sig/ZoneInfosSIG";
+import { MarkerTooltip } from "@/components/map/tooltip/MarkerTooltip";
+import { useMarkerTooltip } from "@/components/map/tooltip/useMarkerTooltip";
+import {
+  createEstablishmentTooltip,
+  createVillageTooltip,
+  createFokontanyTooltip,
+  createCommuneTooltip,
+  createCISCOTooltip,
+  createDRENTooltip,
+} from "@/components/map/tooltip/markerTooltip.adapters";
 import {
   SECTOR_COLORS,
   getEtablissementIconHtml,
   getSchoolLevelIconHtml,
 } from "@/lib/etablissementIcons";
-import { captureMapPng } from "@/utils/captureMapPng";
+import html2canvas from "html2canvas";
 import { buildSigUniqueEstablishmentStats, countUniqueEstablishments } from "@/utils/sigUniqueCounts";
 
 // ====================== CONFIG ======================
@@ -388,7 +398,19 @@ const MOVE_MIN_ZOOM = 16;
 const SIG = () => {
   const { user, isAuthenticated, isLoading } = useAuth();
   const [capturingMap, setCapturingMap] = useState(false);
+  const [captureMode, setCaptureMode] = useState(false);
+  const [captureSelection, setCaptureSelection] = useState<{
+    x: number; y: number; width: number; height: number;
+  } | null>(null);
+  const [captureDragging, setCaptureDragging] = useState(false);
+  const [captureBusy, setCaptureBusy] = useState(false);
+  const captureStartRef = useRef<{ x: number; y: number } | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const {
+    activeTooltip,
+    showTooltip,
+    hideTooltip,
+  } = useMarkerTooltip();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const layerControlRef = useRef<L.Control.Layers | null>(null);
   const legendControlRef = useRef<L.Control | null>(null);
@@ -484,6 +506,9 @@ const SIG = () => {
   const [accessDenied, setAccessDenied] = useState(false);
   const sigRole = sigConfig.role;
   const [activeHeaderAction, setActiveHeaderAction] = useState<SigHeaderAction | null>(null);
+  // Ref synchronisée pour éviter les closures obsolètes des callbacks Leaflet.
+  const activeHeaderActionRef = useRef<SigHeaderAction | null>(null);
+  activeHeaderActionRef.current = activeHeaderAction;
   const sigActionLocked = activeHeaderAction !== null;
   const [actionStartedAt, setActionStartedAt] = useState<number | null>(null);
   const [actionElapsedSeconds, setActionElapsedSeconds] = useState(0);
@@ -498,8 +523,8 @@ const SIG = () => {
   // Ref lue par les handlers Leaflet (attachés une seule fois aux marqueurs) :
   // évite une closure obsolète sur les droits de l'utilisateur.
   const permsRef = useRef({ canMove: false });
-  permsRef.current.canMove =
-    sigConfig.modules.deplacement && activeHeaderAction === "DEPLACEMENT";
+  // Le droit serveur et l'action active sont contrôlés séparément.
+  permsRef.current.canMove = sigConfig.modules.deplacement;
   const [showDeplacementsModal, setShowDeplacementsModal] = useState(false);
   const [verifyMode, setVerifyMode] = useState(false);
   const [verifyItem, setVerifyItem] = useState<any>(null);
@@ -507,7 +532,6 @@ const SIG = () => {
   const [selectedSchool, setSelectedSchool] = useState<any | null>(null);
   const [niveau, setNiveau] = useState<number>(0);
   const [tablesBancs, setTablesBancs] = useState<any[]>([]);
-  const [hoveredEtab, setHoveredEtab] = useState<any>(null);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
@@ -785,7 +809,7 @@ const SIG = () => {
   const applyDraggableState = useCallback(() => {
     const enabled =
       permsRef.current.canMove &&
-      activeHeaderAction === "DEPLACEMENT" &&
+      activeHeaderActionRef.current === "DEPLACEMENT" &&
       sigMoveEnabledRef.current;
     const apply = (layer: any) => {
       if (!layer?.options || typeof layer.getLatLng !== "function") return;
@@ -1532,7 +1556,7 @@ const SIG = () => {
   // du DOM ou de l'état React (susceptible d'être obsolète dans la closure
   // du handler `dragend`, attaché une seule fois à la création du marqueur).
   const isMoveAuthorized = (): { ok: boolean; reason?: string } => {
-    if (!permsRef.current.canMove || activeHeaderAction !== "DEPLACEMENT") {
+    if (!permsRef.current.canMove || activeHeaderActionRef.current !== "DEPLACEMENT") {
       return {
         ok: false,
         reason: "Aucune action Déplacement n'est active pour votre compte",
@@ -1728,14 +1752,13 @@ const SIG = () => {
         properties: dataEtab,
       } as any);
 
-      marker.bindTooltip(`<div class="custom-tooltip">${dataEtab.NOM_ETAB}</div>`, {
-        permanent: false,
-        opacity: 1,
-        direction: "top",
-      });
-
-      marker.on("mouseover", () => setHoveredEtab(dataEtab));
-      marker.on("mouseout", () => setHoveredEtab(null));
+      marker.on("mouseover", () =>
+        showTooltip(
+          marker,
+          createEstablishmentTooltip(dataEtab, { iconHtml }),
+        ),
+      );
+      marker.on("mouseout", () => hideTooltip(marker));
       marker.on("click", () => {
         if (measureDistanceEnabledRef.current) {
           measureMarkerClickRef.current({ latLng: marker.getLatLng(), name: String(dataEtab.NOM_ETAB || "Établissement") });
@@ -1899,31 +1922,52 @@ const SIG = () => {
       if (drenData?.[0]?.shape) {
         shpRef.current.dren = L.geoJSON(drenData[0].shape, {
           style: STYLE_DREN,
+          onEachFeature: (feature, layer) => {
+            const properties = feature.properties || {};
+            layer.on("mouseover", () =>
+              showTooltip(layer, createDRENTooltip(properties)),
+            );
+            layer.on("mouseout", () => hideTooltip(layer));
+          },
         });
       }
+
       if (ciscoData?.[0]?.shape) {
         shpRef.current.cisco = L.geoJSON(ciscoData[0].shape, {
           style: STYLE_CISCO,
           onEachFeature: (feature, layer) => {
-            layer.bindTooltip(`CISCO: ${feature.properties?.name || ""}`, {
-              permanent: false,
-            });
+            const properties = feature.properties || {};
+            layer.on("mouseover", () =>
+              showTooltip(layer, createCISCOTooltip(properties)),
+            );
+            layer.on("mouseout", () => hideTooltip(layer));
             layer.on("contextmenu", handleContextMenu);
           },
         });
       }
+
       if (communeData?.[0]?.shape) {
         shpRef.current.commune = L.geoJSON(communeData[0].shape, {
           style: STYLE_COMMUNE,
+          onEachFeature: (feature, layer) => {
+            const properties = feature.properties || {};
+            layer.on("mouseover", () =>
+              showTooltip(layer, createCommuneTooltip(properties)),
+            );
+            layer.on("mouseout", () => hideTooltip(layer));
+          },
         });
       }
+
       if (fktData?.[0]?.shape) {
         shpRef.current.fokontany = L.geoJSON(fktData[0].shape, {
           style: STYLE_FOKONTANY,
           onEachFeature: (feature, layer) => {
-            layer.bindTooltip(`Fokontany: ${feature.properties?.name || ""}`, {
-              permanent: false,
-            });
+            const properties = feature.properties || {};
+            layer.on("mouseover", () =>
+              showTooltip(layer, createFokontanyTooltip(properties)),
+            );
+            layer.on("mouseout", () => hideTooltip(layer));
             layer.on("contextmenu", handleContextMenu);
           },
         });
@@ -1961,10 +2005,16 @@ const SIG = () => {
         const lng = parseFloat(v.longitude);
         if (isNaN(lat) || isNaN(lng)) return;
 
+        const villageIconHtml = getEtablissementIconHtml(
+          "village",
+          VILLAGE_CONFIG.aireColor,
+          18,
+        );
+
         const icon = L.divIcon({
           className: "custom-icon",
           iconSize: [18, 18],
-          html: `${getEtablissementIconHtml("village", VILLAGE_CONFIG.aireColor, 18)}<span class="label-village" style="font-size:${showMarkerNamesRef.current ? "11px" : "0px"};position:absolute;top:10px;left:18px;white-space:nowrap;background:rgba(255,255,255,.88);padding:1px 4px;border-radius:3px;color:#111;">${v.name || "Village"}</span>`,
+          html: `${villageIconHtml}<span class="label-village" style="font-size:${showMarkerNamesRef.current ? "11px" : "0px"};position:absolute;top:10px;left:18px;white-space:nowrap;background:rgba(255,255,255,.88);padding:1px 4px;border-radius:3px;color:#111;">${v.name || "Village"}</span>`,
         });
 
         // ⚠️ Correctif : les propriétés du village doivent être posées dans
@@ -1979,12 +2029,13 @@ const SIG = () => {
           properties: v,
         } as any);
 
-        marker.bindTooltip(`Village: ${v.name}`, {
-          permanent: false,
-          direction: "top",
-        });
-        marker.on("mouseover", () => setHoveredEtab(v));
-        marker.on("mouseout", () => setHoveredEtab(null));
+        marker.on("mouseover", () =>
+          showTooltip(
+            marker,
+            createVillageTooltip(v, { iconHtml: villageIconHtml }),
+          ),
+        );
+        marker.on("mouseout", () => hideTooltip(marker));
         marker.on("click", () => {
           measureMarkerClickRef.current({ latLng: marker.getLatLng(), name: String(v.name || "Village") });
         });
@@ -2845,19 +2896,120 @@ const SIG = () => {
     }
   };
 
-  const captureMapAsPNG = async () => {
-    const map = mapRef.current;
-    if (!map) return;
-    setCapturingMap(true);
+  const startMapCapture = useCallback(() => {
+    setShowDownloadModal(false);
+    setCaptureSelection(null);
+    captureStartRef.current = null;
+    setCaptureMode(true);
+  }, []);
+
+  const cancelMapCapture = useCallback(() => {
+    setCaptureMode(false);
+    setCaptureSelection(null);
+    captureStartRef.current = null;
+    setCaptureDragging(false);
+  }, []);
+
+  const capturePointFromEvent = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const node = mapContainerRef.current;
+    if (!node) return { x: 0, y: 0 };
+    const rect = node.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(rect.width, event.clientX - rect.left)),
+      y: Math.max(0, Math.min(rect.height, event.clientY - rect.top)),
+    };
+  };
+
+  const handleCapturePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.button !== 0 || captureBusy) return;
+    const point = capturePointFromEvent(event);
+    captureStartRef.current = point;
+    setCaptureSelection({ x: point.x, y: point.y, width: 0, height: 0 });
+    setCaptureDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handleCapturePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    if (!captureDragging) return;
+    const start = captureStartRef.current;
+    if (!start) return;
+    const point = capturePointFromEvent(event);
+    setCaptureSelection({
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      width: Math.abs(point.x - start.x),
+      height: Math.abs(point.y - start.y),
+    });
+  };
+
+  const handleCapturePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    if (!captureDragging) return;
+    setCaptureDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setCaptureSelection((current) =>
+      current && current.width >= 16 && current.height >= 16 ? current : null
+    );
+  };
+
+  useEffect(() => {
+    if (!captureMode) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancelMapCapture();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [captureMode, cancelMapCapture]);
+
+  const captureMapAsPNG = async (
+    selection?: { x: number; y: number; width: number; height: number } | null
+  ) => {
+    const node = mapContainerRef.current;
+    if (!node) return;
+
+    setCaptureBusy(true);
     try {
+      const crop =
+        selection && selection.width >= 16 && selection.height >= 16
+          ? selection
+          : null;
+
+      const canvas = await html2canvas(node, {
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+        scale: 2,
+        x: crop ? Math.round(crop.x) : 0,
+        y: crop ? Math.round(crop.y) : 0,
+        width: crop ? Math.round(crop.width) : node.clientWidth,
+        height: crop ? Math.round(crop.height) : node.clientHeight,
+        scrollX: -window.scrollX,
+        scrollY: -window.scrollY,
+        onclone: (_doc, cloned) => {
+          cloned.querySelectorAll<HTMLElement>("[data-capture-ui]").forEach((el) => el.remove());
+        },
+      });
+
+      const link = document.createElement("a");
       const date = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-      await captureMapPng(map.getContainer(), `SIG_Carte_${date}.png`);
-      toast.success("Capture de la carte enregistrée");
+      link.download = `SIG_Carte${crop ? "_zone" : ""}_${date}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+
+      setCaptureMode(false);
+      setCaptureSelection(null);
+      toast.success(crop ? "Zone de la carte téléchargée" : "Carte téléchargée");
     } catch (error) {
       console.error("SIG map capture error:", error);
       toast.error("Impossible de capturer la carte. Vérifiez que les tuiles sont chargées, puis réessayez.");
     } finally {
-      setCapturingMap(false);
+      setCaptureBusy(false);
     }
   };
 
@@ -3849,7 +4001,7 @@ const SIG = () => {
         </Dialog>
 
         <Dialog open={showDownloadModal} onOpenChange={setShowDownloadModal}>
-          <DialogContent className="sm:max-w-xl z-[10000]">
+          <DialogContent className="w-[calc(100vw-2rem)] max-w-lg max-h-[85vh] overflow-y-auto z-[10000]">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-3">
                 <Download className="h-5 w-5" />
@@ -3860,9 +4012,9 @@ const SIG = () => {
               </DialogDescription>
             </DialogHeader>
 
-            <div className="py-6 space-y-6">
-              <div className="bg-muted/50 rounded-xl p-5 text-sm">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+            <div className="py-3 space-y-4">
+              <div className="bg-muted/50 rounded-xl p-3 text-sm">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                   <div>
                     <div className="text-2xl font-semibold text-primary">
                       {collectActiveMarkers().uniqueEtabCount}
@@ -3894,11 +4046,11 @@ const SIG = () => {
                 <p className="text-sm font-medium text-muted-foreground mb-3">
                   FORMATS INDIVIDUELS
                 </p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2">
                   <Button
                     onClick={() => downloadData("csv")}
                     variant="outline"
-                    className="h-20 justify-start"
+                    className="h-14 justify-start"
                   >
                     <Download className="mr-3 h-5 w-5" />
                     <div className="text-left">
@@ -3909,7 +4061,7 @@ const SIG = () => {
                   <Button
                     onClick={() => downloadData("excel")}
                     variant="outline"
-                    className="h-20 justify-start"
+                    className="h-14 justify-start"
                   >
                     <Download className="mr-3 h-5 w-5" />
                     <div className="text-left">
@@ -3920,7 +4072,7 @@ const SIG = () => {
                   <Button
                     onClick={() => downloadData("json")}
                     variant="outline"
-                    className="h-20 justify-start"
+                    className="h-14 justify-start"
                   >
                     <Download className="mr-3 h-5 w-5" />
                     <div className="text-left">
@@ -3931,7 +4083,7 @@ const SIG = () => {
                   <Button
                     onClick={() => downloadData("geojson")}
                     variant="outline"
-                    className="h-20 justify-start"
+                    className="h-14 justify-start"
                   >
                     <Download className="mr-3 h-5 w-5" />
                     <div className="text-left">
@@ -3944,23 +4096,23 @@ const SIG = () => {
 
               <div>
                 <p className="text-sm font-medium text-muted-foreground mb-3">ACTIONS GROUPÉES</p>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-2">
                   <Button
                     onClick={downloadAllFormats}
                     variant="default"
-                    className="h-20 flex-col gap-1"
+                    className="h-14 flex-col gap-1"
                   >
                     <Archive className="h-6 w-6" />
-                    Tout télécharger (ZIP)
+                    Tout télécharger (en ZIP)
                   </Button>
                   <Button
-                    onClick={captureMapAsPNG}
+                    onClick={startMapCapture}
                     variant="default"
-                    className="h-20 flex-col gap-1"
-                    disabled={capturingMap}
+                    className="h-14 flex-col gap-1"
+                    disabled={captureBusy}
                   >
-                    <FileImage className={`h-6 w-6 ${capturingMap ? "animate-pulse" : ""}`} />
-                    {capturingMap ? "Préparation de l’image…" : "Capturer la carte (PNG)"}
+                    <FileImage className="h-5 w-5" />
+                    Capturer (PNG)
                   </Button>
                 </div>
               </div>
@@ -4153,7 +4305,77 @@ const SIG = () => {
           </DialogContent>
         </Dialog>
 
-        <div ref={mapContainerRef} className="h-full w-full" />
+        <div className="relative h-full w-full">
+          <div ref={mapContainerRef} className="h-full w-full" />
+          {captureMode && (
+            <div
+              data-capture-ui
+              className="absolute inset-0 z-[2500] cursor-crosshair select-none touch-none"
+              onPointerDown={handleCapturePointerDown}
+              onPointerMove={handleCapturePointerMove}
+              onPointerUp={handleCapturePointerUp}
+              onPointerCancel={handleCapturePointerUp}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              {captureSelection && captureSelection.width > 0 && captureSelection.height > 0 ? (
+                <div
+                  className="absolute pointer-events-none border-2 border-dashed border-primary bg-primary/10 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"
+                  style={{
+                    left: captureSelection.x,
+                    top: captureSelection.y,
+                    width: captureSelection.width,
+                    height: captureSelection.height,
+                  }}
+                />
+              ) : (
+                <div className="absolute inset-0 bg-black/35 pointer-events-none" />
+              )}
+
+              <div className="pointer-events-none absolute top-3 left-1/2 z-10 w-[min(92%,520px)] -translate-x-1/2 rounded-xl border bg-background/95 px-4 py-3 text-center shadow-lg backdrop-blur">
+                <p className="text-sm font-semibold">Tracez la zone de la carte à télécharger</p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  Cliquez-glissez pour délimiter la zone. Appuyez sur Échap pour annuler.
+                </p>
+              </div>
+
+              <div
+                className="absolute bottom-4 left-1/2 z-10 flex flex-wrap items-center justify-center gap-2 rounded-xl border bg-background/95 px-3 py-2 shadow-lg backdrop-blur"
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <Button
+                  size="sm"
+                  onClick={() => captureMapAsPNG(captureSelection)}
+                  disabled={captureBusy || !captureSelection || captureSelection.width < 16 || captureSelection.height < 16}
+                >
+                  {captureBusy ? (
+                    <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="mr-1 h-4 w-4" />
+                  )}
+                  Télécharger la zone
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => captureMapAsPNG(null)} disabled={captureBusy}>
+                  <FileImage className="mr-1 h-4 w-4" />
+                  Toute la carte
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    captureStartRef.current = null;
+                    setCaptureSelection(null);
+                  }}
+                  disabled={captureBusy}
+                >
+                  Recommencer
+                </Button>
+                <Button size="sm" variant="ghost" onClick={cancelMapCapture} disabled={captureBusy}>
+                  Annuler
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
 
         <ZoneInfosSIG
           open={!!selectedSchool}
@@ -4353,27 +4575,7 @@ const SIG = () => {
           </DialogContent>
         </Dialog>
 
-        {hoveredEtab && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[1000] bg-white/95 backdrop-blur-md border shadow-xl rounded-lg px-6 py-3 text-sm flex items-center gap-4 pointer-events-none">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-primary" />
-              <div>
-                <div className="font-semibold text-primary truncate max-w-[280px]">
-                  {hoveredEtab.NOM_ETAB || hoveredEtab.name}
-                </div>
-                <div className="text-xs text-muted-foreground font-mono">
-                  {parseFloat(hoveredEtab.latitude).toFixed(6)},{" "}
-                  {parseFloat(hoveredEtab.longitude).toFixed(6)}
-                </div>
-              </div>
-            </div>
-            {hoveredEtab.SECTEUR !== undefined && (
-              <div className="text-xs text-muted-foreground border-l pl-4">
-                {hoveredEtab.SECTEUR === 0 ? "Public" : "Privé"} • {hoveredEtab.FOKONTANY || "—"}
-              </div>
-            )}
-          </div>
-        )}
+        <MarkerTooltip activeTooltip={activeTooltip} />
       </div>
 
       {/* Commande du panneau droit */}

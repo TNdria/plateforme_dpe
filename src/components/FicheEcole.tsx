@@ -143,7 +143,7 @@ export function FicheEcole({
     ) {
       setFiche(null);
       setLoading(false);
-      setLoadError("Identifiants DREN, CISCO ou niveau réel de la couche source manquants pour charger la fiche école.");
+      setLoadError("Identifiants incomplets pour charger les informations supplémentaires de l'établissement.");
       setPhotoError(false);
       return;
     }
@@ -180,14 +180,14 @@ export function FicheEcole({
         });
 
         if (!match) {
-          throw new Error(`Établissement ${String(code)} introuvable dans la couche SIG N${niveauSig}.`);
+          throw new Error(`Établissement ${String(code)} introuvable dans la couche établissement N${niveauSig}.`);
         }
         if (!controller.signal.aborted) setFiche(match);
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         setFiche(null);
-        setLoadError(error instanceof Error ? error.message : "Impossible de charger la fiche SIG.");
+        setLoadError(error instanceof Error ? error.message : "Impossible de charger la fiche établissement.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);

@@ -1463,8 +1463,9 @@ const ORS = () => {
                 </CardContent>
               </Card>
 
-              {/* Contrôles Nouvelle Création — candidats issus de Django */}
-              <Card className="shadow-sm border-border/80 w-full">
+              {/* Contrôles Nouvelle Création — visible uniquement en Nouvelle Création primaire */}
+              {categoryFilter === "nouvelle_creation" && niveau === "primaire" && (
+                <Card className="shadow-sm border-border/80 w-full">
                 <CollapsibleCardHeader
                   title="Contrôles Nouvelle Création"
                   icon={MapPin}
@@ -1567,7 +1568,8 @@ const ORS = () => {
                     )}
                   </div>
                 </CardContent>
-              </Card>
+                </Card>
+              )}
 
               {/* Catégorie de la carte */}
               {mainData.length > 0 && (

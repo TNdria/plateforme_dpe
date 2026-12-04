@@ -14,6 +14,7 @@
  * aucune donnée absente n'est transformée artificiellement en zéro.
  */
 
+
 export type Niveau = 'prescolaire' | 'primaire' | 'college' | 'lycee';
 
 export const NIVEAUX: { value: Niveau; label: string }[] = [
@@ -26,6 +27,21 @@ export const NIVEAUX: { value: Niveau; label: string }[] = [
 export type Polarity = 'lower-better' | 'higher-better' | 'neutral';
 export type MappingStatus = 'ready' | 'pending' | 'ambiguous';
 export type ColorClass = 'inf' | 'entre' | 'sup' | 'missing';
+
+export type RatioStatus =
+  | 'calculated'
+  | 'missing-record'
+  | 'mapping-pending'
+  | 'mapping-ambiguous'
+  | 'incomplete'
+  | 'zero-denominator'
+  | 'not-calculable';
+
+export interface RatioStatusInfo {
+  status: RatioStatus;
+  message: string;
+  missingFields: string[];
+}
 
 export interface IndicatorDef {
   value: string;
@@ -44,6 +60,8 @@ export interface IndicatorDef {
   polarity: Polarity;
   mappingStatus: MappingStatus;
   mappingNote?: string;
+  denominatorFields?: string[];
+  zeroDenominatorMessage?: string;
 }
 
 const toNumber = (value: unknown): number => {
@@ -109,6 +127,11 @@ const makeIndicator = (spec: IndicatorSpec): IndicatorDef => {
 const commonFields = {
   eff_2025: 'Effectif élèves inscrits',
   en_classe: 'Enseignants en activité',
+  sdc_be:'Salle de classe bon etat',
+  sdc_me:'Salle de classe mauvais etat',
+  latrine : 'Latrine communes',
+  latrine_f:'Latrine (filles)',
+  latrine_g:'Latrine (garçons)',
   qualifiee: 'Enseignants qualifiés',
   fonctionnaire: 'Enseignants fonctionnaires',
   fram_sub: 'Enseignants FRAM subventionnés',
@@ -129,8 +152,8 @@ export const INDICATORS: IndicatorDef[] = [
     isPercentage: false,
     isCount: true,
     polarity: 'higher-better',
-    mappingStatus: 'ambiguous',
-    mappingNote: "Le libellé annonce un pourcentage, mais la formule du classeur demande un comptage.",
+    mappingStatus: 'pending',
+    mappingNote: "cet indicateur est en cours de validaation",
   }),
   makeIndicator({
     value: 'pre-ratio-enfants-educateur',
@@ -138,13 +161,14 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['prescolaire'],
     formula: 'Effectif total des enfants inscrits /Nombre total d’éducateurs en activité.',
     defaultMinMax: '25-30',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['eff_2025', 'en_classe'],
+    sourceFieldLabels: {eff_2025: commonFields.eff_2025, en_classe: commonFields.en_classe},
+    calculateLocal: (d) => divide(read(d, 'eff_2025'), read(d, 'en_classe')),
     unit: ' enfants/éducateur',
     isPercentage: false,
     isCount: false,
     polarity: 'lower-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pre-educateurs-qualifies',
@@ -152,13 +176,14 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['prescolaire'],
     formula: '(Nombre d’éducateurs qualifiés / Nombre total d’éducateurs en activité) × 100.',
     defaultMinMax: '50%-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['en_classe', 'qualifiee'],
+    sourceFieldLabels: {en_classe: commonFields.en_classe, qualifiee: commonFields.qualifiee},
+    calculateLocal: (d) => percent(read(d, 'qualifiee'), read(d, 'en_classe')),
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pre-educateurs-fram',
@@ -166,13 +191,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['prescolaire'],
     formula: '(Nombre d’éducateurs FRAM en activité / Nombre total d’éducateurs en activité) × 100.',
     defaultMinMax: '25-50%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['en_classe', 'fram_sub', 'fram_nonsub'],
+    sourceFieldLabels: {en_classe: commonFields.en_classe, fram_sub: commonFields.fram_sub, fram_nonsub: commonFields.fram_nonsub},
+    calculateLocal: (d) => {
+      const sub = read(d, 'fram_sub');
+      const nonSub = read(d, 'fram_nonsub');
+      return percent(sub + nonSub, read(d, 'en_classe'));
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'neutral',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pre-salles-bon-etat',
@@ -180,13 +210,20 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['prescolaire'],
     formula: '(Nombre de salles de classe en bon état / Nombre total de salles de classe évaluées) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['sdc_be', 'sdc_me'],
+    denominatorFields: ['sdc_be', 'sdc_me'],
+    zeroDenominatorMessage: 'Aucune salle évaluée : le total des salles renseignées est égal à zéro.',
+    sourceFieldLabels: {sdc_be: commonFields.sdc_be, sdc_me: commonFields.sdc_me},
+    calculateLocal: (d) => {
+      const sdcbe = read(d, 'sdc_be');
+      const sdcme = read(d, 'sdc_me');
+      return percent(sdcbe, sdcbe + sdcme);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pre-cantine',
@@ -194,13 +231,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['prescolaire'],
     formula: '(Nombre d’établissements disposant d’une cantine fonctionnelle / Nombre total d’établissements préscolaires fonctionnels) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['cantine', 'nbr_etab'],
+    sourceFieldLabels: {cantine:'Cantine scolaire fonctionnelle', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+        const cantine = read(d, 'cantine');
+        const nbr_etab = read(d, 'nbr_etab');
+        return percent(cantine, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
 
   // ── PRIMAIRE : 11 indicateurs ────────────────────────────────────────────
@@ -210,14 +252,20 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['primaire'],
     formula: 'Effectif total des élèves inscrits /Nombre total de salles de classe effectivement utilisées.',
     defaultMinMax: '50-50',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['eff_2025', 'sdc_be', 'sdc_me'],
+    denominatorFields: ['sdc_be', 'sdc_me'],
+    zeroDenominatorMessage: 'Aucune salle renseignée : le total utilisé comme dénominateur est égal à zéro.',
+    sourceFieldLabels: {eff_2025: commonFields.eff_2025, sdc_be: commonFields.sdc_be, sdc_me: commonFields.sdc_me  },
+    calculateLocal: (d) => {
+      const sdcbe = read(d, 'sdc_be');
+      const sdcme = read(d, 'sdc_me');
+      return divide(read(d, 'eff_2025'), sdcbe + sdcme);
+    },
     unit: ' élèves/salle',
     isPercentage: false,
     isCount: false,
     polarity: 'lower-better',
-    mappingStatus: 'pending',
-    mappingNote: 'Le champ des salles effectivement utilisées reste à confirmer.',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pri-ratio-eleves-maitre',
@@ -278,14 +326,20 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['primaire'],
     formula: '(Nombre de salles de classe en bon état / Nombre total de salles de classe évaluées) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['sdc_be', 'sdc_me'],
+    denominatorFields: ['sdc_be', 'sdc_me'],
+    zeroDenominatorMessage: 'Aucune salle évaluée : le total des salles renseignées est égal à zéro.',
+    sourceFieldLabels: {sdc_be: commonFields.sdc_be, sdc_me: commonFields.sdc_me},
+    calculateLocal: (d) => {
+      const sdcbe = read(d, 'sdc_be');
+      const sdcme = read(d, 'sdc_me');
+      return percent(sdcbe, sdcbe + sdcme);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
-    mappingNote: 'Le total des salles évaluées n’est pas identifié dans les champs frontend inspectés.',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pri-ecoles-latrines',
@@ -293,13 +347,20 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['primaire'],
     formula: '(Nombre d’écoles disposant de latrines fonctionnelles /Nombre total d’écoles évaluées) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['latrine', 'latrine_f', 'latrine_g', 'nbr_etab'],
+    sourceFieldLabels: {latrine: commonFields.latrine, latrine_f: commonFields.latrine_f, latrine_g: commonFields.latrine_g, nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const latrine = read(d, 'latrine');
+      const latrineF = read(d, 'latrine_f');
+      const latrineG = read(d, 'latrine_g');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(latrine + latrineF + latrineG, nbr_etab);
+     },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pri-ecoles-latrines-filles',
@@ -307,13 +368,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['primaire'],
     formula: '(Nombre d’écoles disposant de latrines fonctionnelles réservées aux filles / Nombre total d’écoles évaluées) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['latrine_f', 'nbr_etab'],
+    sourceFieldLabels: {latrine_f:commonFields.latrine_f, nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const latrineF = read(d, 'latrine_f');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(latrineF, nbr_etab);
+     },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pri-ecoles-point-eau',
@@ -321,13 +387,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['primaire'],
     formula: '(Nombre d’écoles disposant d’un point d’eau fonctionnel / Nombre total d’écoles évaluées) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['eau', 'nbr_etab'],
+    sourceFieldLabels: {eau: 'Point d’eau', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const eau = read(d, 'eau');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(eau, nbr_etab);
+     },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pri-ecoles-electrifiees',
@@ -335,13 +406,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['primaire'],
     formula: '(Nombre d’écoles disposant d’une installation électrique fonctionnelle / Nombre total d’écoles évaluées) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['elec', 'nbr_etab'],
+    sourceFieldLabels: {elec:'Installation électrique', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const elec = read(d, 'elec');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(elec, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pri-ecoles-cantine',
@@ -349,13 +425,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['primaire'],
     formula: '(Nombre d’écoles disposant d’une cantine fonctionnelle / Nombre total d’écoles évaluées) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['cantine', 'nbr_etab'],
+    sourceFieldLabels: {cantine:'Cantine scolaire fonctionnelle', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const cantine = read(d, 'cantine');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(cantine, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'pri-eleves-distance-2km',
@@ -394,13 +475,20 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['college'],
     formula: 'Effectif total des élèves inscrits / Nombre total de salles de classe effectivement utilisées.',
     defaultMinMax: '50-50',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['eff_2025', 'sdc_be', 'sdc_me'],
+    denominatorFields: ['sdc_be', 'sdc_me'],
+    zeroDenominatorMessage: 'Aucune salle renseignée : le total utilisé comme dénominateur est égal à zéro.',
+    sourceFieldLabels: {eff_2025: commonFields.eff_2025, sdc_be: commonFields.sdc_be, sdc_me: commonFields.sdc_me},
+    calculateLocal: (d) => {
+      const sdcbe = read(d, 'sdc_be');
+      const sdcme = read(d, 'sdc_me');
+      return divide(read(d, 'eff_2025'), sdcbe + sdcme);
+    },
     unit: ' élèves/salle',
     isPercentage: false,
     isCount: false,
     polarity: 'lower-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'col-ratio-eleves-enseignants-discipline',
@@ -471,13 +559,20 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['college'],
     formula: '(Nombre de salles de classe en bon état / Nombre total de salles de classe évaluées) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['sdc_be', 'sdc_me'],
+    denominatorFields: ['sdc_be', 'sdc_me'],
+    zeroDenominatorMessage: 'Aucune salle évaluée : le total des salles renseignées est égal à zéro.',
+    sourceFieldLabels: {sdc_be: commonFields.sdc_be, sdc_me: commonFields.sdc_me},
+    calculateLocal: (d) => {
+      const sdcbe = read(d, 'sdc_be');
+      const sdcme = read(d, 'sdc_me');
+      return percent(sdcbe, sdcbe + sdcme);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'col-etablissements-latrines',
@@ -485,13 +580,20 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['college'],
     formula: '(Nombre de collèges disposant de latrines fonctionnelles / Nombre total de collèges évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['latrine','latrine_f', 'latrine_g', 'nbr_etab'],
+    sourceFieldLabels: {latrine:commonFields.latrine, latrine_f: commonFields.latrine_f, latrine_g: commonFields.latrine_g, nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const latrine = read(d, 'latrine');
+      const latrineF = read(d, 'latrine_f');
+      const latrineG = read(d, 'latrine_g');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(latrine + latrineF + latrineG, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'col-etablissements-latrines-filles',
@@ -499,13 +601,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['college'],
     formula: '(Nombre de collèges disposant de latrines fonctionnelles réservées aux filles / Nombre total de collèges évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['latrine_f', 'nbr_etab'],
+    sourceFieldLabels: {latrine_f: commonFields.latrine_f, nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const latrineF = read(d, 'latrine_f');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(latrineF, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'col-etablissements-point-eau',
@@ -513,13 +620,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['college'],
     formula: '(Nombre de collèges disposant d’un point d’eau fonctionnel / Nombre total de collèges évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['eau', 'nbr_etab'],
+    sourceFieldLabels: {eau: 'Point d’eau', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const eau = read(d, 'eau');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(eau, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'col-etablissements-electrifies',
@@ -527,13 +639,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['college'],
     formula: '(Nombre de collèges disposant d’une installation électrique fonctionnelle / Nombre total de collèges évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['elec', 'nbr_etab'],
+    sourceFieldLabels: {elec:'Installation électrique', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const elec = read(d, 'elec');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(elec, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'col-colleges-laboratoire',
@@ -541,13 +658,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['college'],
     formula: '(Nombre de collèges disposant d’un laboratoire fonctionnel /Nombre total de collèges évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['labo', 'nbr_etab'],
+    sourceFieldLabels: {labo: 'Laboratoire fonctionnel', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const labo = read(d, 'labo');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(labo, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'col-eleves-distance-5km',
@@ -634,13 +756,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['lycee'],
     formula: '(Nombre de lycées disposant d’une installation électrique fonctionnelle / Nombre total de lycées évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['elec', 'nbr_etab'],
+    sourceFieldLabels: {elec:'Installation électrique', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const elec = read(d, 'elec');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(elec, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'lyc-salles-bon-etat',
@@ -648,13 +775,20 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['lycee'],
     formula: '(Nombre de salles de classe en bon état /Nombre total de salles de classe évaluées) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['sdc_be', 'sdc_me'],
+    denominatorFields: ['sdc_be', 'sdc_me'],
+    zeroDenominatorMessage: 'Aucune salle évaluée : le total des salles renseignées est égal à zéro.',
+    sourceFieldLabels: {sdc_be: commonFields.sdc_be, sdc_me: commonFields.sdc_me},
+    calculateLocal: (d) => {
+      const sdcbe = read(d, 'sdc_be');
+      const sdcme = read(d, 'sdc_me');
+      return percent(sdcbe, sdcbe + sdcme);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'lyc-lycees-laboratoire',
@@ -662,13 +796,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['lycee'],
     formula: '(Nombre de lycées disposant d’un laboratoire fonctionnel / Nombre total de lycées évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['labo', 'nbr_etab'],
+    sourceFieldLabels: {labo:'Laboratoire fonctionnel', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const labo = read(d, 'labo');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(labo, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'lyc-lycees-latrines',
@@ -676,13 +815,20 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['lycee'],
     formula: '(Nombre de lycées disposant de latrines fonctionnelles / Nombre total de lycées évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['latrine','latrine_f', 'latrine_g', 'nbr_etab'],
+    sourceFieldLabels: {latrine:commonFields.latrine, latrine_f: commonFields.latrine_f, latrine_g: commonFields.latrine_g, nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const latrine = read(d, 'latrine');
+      const latrineF = read(d, 'latrine_f');
+      const latrineG = read(d, 'latrine_g');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(latrine + latrineF + latrineG, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'lyc-lycees-latrines-filles',
@@ -690,13 +836,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['lycee'],
     formula: '(Nombre de lycées disposant de latrines fonctionnelles réservées aux filles / Nombre total de lycées évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['latrine_f', 'nbr_etab'],
+    sourceFieldLabels: {latrine_f: commonFields.latrine_f, nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const latrineF = read(d, 'latrine_f');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(latrineF, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
   makeIndicator({
     value: 'lyc-etablissements-point-eau',
@@ -704,13 +855,18 @@ export const INDICATORS: IndicatorDef[] = [
     niveaux: ['lycee'],
     formula: '(Nombre de lycées disposant d’un point d’eau fonctionnel / Nombre total de lycées évalués) × 100.',
     defaultMinMax: '50-75%',
-    sourceFields: [],
-    sourceFieldLabels: {},
+    sourceFields: ['eau', 'nbr_etab'],
+    sourceFieldLabels: {eau: 'Point d’eau', nbr_etab: 'Nombre total d’établissement'},
+    calculateLocal: (d) => {
+      const eau = read(d, 'eau');
+      const nbr_etab = read(d, 'nbr_etab');
+      return percent(eau, nbr_etab);
+    },
     unit: '%',
     isPercentage: true,
     isCount: false,
     polarity: 'higher-better',
-    mappingStatus: 'pending',
+    mappingStatus: 'ready',
   }),
 ];
 
@@ -754,6 +910,110 @@ export function calculateRatio(data: Record<string, unknown>, theme: string): nu
   }
 }
 
+export function getRatioStatus(
+  data: Record<string, unknown> | null | undefined,
+  theme: string,
+): RatioStatusInfo {
+  if (!data) {
+    return {
+      status: 'missing-record',
+      message: 'Aucune donnée statistique disponible pour cette zone.',
+      missingFields: [],
+    };
+  }
+
+  const indicator = getIndicator(theme);
+
+  if (!indicator) {
+    return {
+      status: 'not-calculable',
+      message: 'Indicateur non reconnu.',
+      missingFields: [],
+    };
+  }
+
+  if (indicator.mappingStatus === 'pending') {
+    return {
+      status: 'mapping-pending',
+      message: 'La correspondance des données de cet indicateur est en attente.',
+      missingFields: [],
+    };
+  }
+
+  if (indicator.mappingStatus === 'ambiguous') {
+    return {
+      status: 'mapping-ambiguous',
+      message: indicator.mappingNote ||
+        'La correspondance de cet indicateur doit être validée.',
+      missingFields: [],
+    };
+  }
+
+  const ratio = calculateRatio(data, theme);
+
+  if (Number.isFinite(ratio)) {
+    return {
+      status: 'calculated',
+      message: 'Valeur calculée.',
+      missingFields: [],
+    };
+  }
+
+  const missingFields = indicator.sourceFields.filter(
+    (field) => !Number.isFinite(toNumber(data[field])),
+  );
+
+  if (missingFields.length > 0) {
+    const labels = missingFields.map(
+      (field) => indicator.sourceFieldLabels[field] || field,
+    );
+
+    return {
+      status: 'incomplete',
+      message: `Données sources incomplètes : ${labels.join(', ')}.`,
+      missingFields,
+    };
+  }
+
+  const denominatorFields = indicator.denominatorFields ?? [];
+
+  if (denominatorFields.length > 0) {
+    const values = denominatorFields.map((field) => toNumber(data[field]));
+
+    if (
+      values.every(Number.isFinite) &&
+      values.reduce((sum, value) => sum + value, 0) === 0
+    ) {
+      return {
+        status: 'zero-denominator',
+        message: indicator.zeroDenominatorMessage ||
+          'Calcul impossible : le dénominateur est égal à zéro.',
+        missingFields: [],
+      };
+    }
+  }
+
+  return {
+    status: 'not-calculable',
+    message: 'Les données sources sont présentes, mais le calcul ne produit aucun résultat exploitable.',
+    missingFields: [],
+  };
+}
+
+export function getBoundsLabel(
+  minBound: number,
+  maxBound: number,
+  formatValue: (value: number) => string,
+  unit: string,
+): string {
+  const min = `${formatValue(minBound)}${unit || ''}`;
+  const max = `${formatValue(maxBound)}${unit || ''}`;
+
+  return minBound === maxBound
+    ? `Valeur cible : ${min}`
+    : `Plage cible : ${min} – ${max}`;
+}
+
 export function classifyRatio(
   ratio: number,
   minBound: number,
@@ -795,11 +1055,14 @@ export function getLegendLabels(
 ): { white: string; green: string; red: string; missing: string } {
   const min = `${formatValue(minBound)}${unit || ''}`;
   const max = `${formatValue(maxBound)}${unit || ''}`;
+  const greenLabel = minBound === maxBound
+    ? `Valeur cible : ${min}`
+    : `[${min} – ${max}]`;
 
   if (polarity === 'higher-better') {
     return {
       white: `Supérieur à ${max} (meilleur)`,
-      green: `[${min} – ${max}]`,
+      green: greenLabel,
       red: `Inférieur à ${min} (critique)`,
       missing: 'Donnée indisponible',
     };
@@ -807,7 +1070,7 @@ export function getLegendLabels(
 
   return {
     white: `Inférieur à ${min}`,
-    green: `[${min} – ${max}]`,
+    green: greenLabel,
     red: `Supérieur à ${max}`,
     missing: 'Donnée indisponible',
   };
