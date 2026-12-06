@@ -23,6 +23,7 @@ import {
 
 // ✅ Une zone / un village éligible n'est proposé que s'il se trouve
 //    à MOINS de 200 m du village sélectionné (non éligible).
+//    Applicable uniquement pour les niveaux Préscolaire et Primaire.
 const RAYON_PROPOSITION_ELIGIBLE_M = 200;
 
 function distanceEnMetres(alt) {
@@ -890,20 +891,33 @@ export function useDemandeOuvertureLogic() {
         if (data?.eligible === false) {
           const alternativesBrutes = Array.isArray(data.alternatives) ? data.alternatives : [];
 
-          // ✅ On ne garde que les zones / villages éligibles à moins de 200 m
-          //    du village sélectionné (non éligible)
+          // ✅ Filtre à 200 m du village sélectionné (uniquement préscolaire/primaire)
           const alternativesProches = filtrerAlternativesProches(alternativesBrutes);
 
           let message;
           if (alternativesBrutes.length > 0) {
             message = alternativesProches.length > 0
               ? `Le village « ${nomVillage} » n'est pas éligible pour une nouvelle création. Zones éligibles à moins de ${RAYON_PROPOSITION_ELIGIBLE_M} m :`
-              : `Le village « ${nomVillage} » n'est pas éligible pour une nouvelle création. Aucune zone éligible à moins de ${RAYON_PROPOSITION_ELIGIBLE_M} m.`;
+              : `Le village « ${nomVillage} » n'est pas éligible pour une nouvelle création. Aucune zone éligible à moins de ${RAYON_PROPOSITION_ELIGIBLE_M} m près du village « ${nomVillage} ».`;
           } else {
-            const detailBrut =
+            // ✅ Message corrigé : on remplace le message backend "dans la commune « X »" par
+            //    "près du village « Y »" en se basant sur le nom du village sélectionné.
+            let detailBrut =
               data.detail || `Le village « ${nomVillage} » n'est pas éligible pour une nouvelle création.`;
-            // le serveur peut encore citer l'ancien rayon (2 km / 800 m)
-            message = String(detailBrut)
+            detailBrut = String(detailBrut);
+
+            // Remplacement ciblé de "dans la commune « ... »" ou "dans la commune ..." par
+            // "près du village « ... »" en utilisant nomVillage.
+            const communePattern = /dans\s+la\s+commune\s*(«[^»]*»|"[^"]*"|[^\s.,;]+)/gi;
+            if (communePattern.test(detailBrut)) {
+              detailBrut = detailBrut.replace(
+                communePattern,
+                `près du village « ${nomVillage} »`
+              );
+            }
+
+            // Normalisation des rayons (2 km / 800 m -> 200 m)
+            message = detailBrut
               .replace(/\b2\s?km\b/gi, `${RAYON_PROPOSITION_ELIGIBLE_M} m`)
               .replace(/\b800\s?m\b/gi, `${RAYON_PROPOSITION_ELIGIBLE_M} m`);
           }
@@ -1250,9 +1264,7 @@ export function useDemandeOuvertureLogic() {
     if (!estConnecte) {
       return [{ field: "auth", message: MESSAGE_NON_CONNECTE }];
     }
-    // ✅ L'e-mail du demandeur est FACULTATIF : si le champ est vide,
-    //    l'erreur « obligatoire » éventuellement renvoyée par validerEtape est ignorée.
-    //    (S'il est rempli, son format reste vérifié par validerEtape.)
+    
     const emailVide = !String(form.email_demandeur || "").trim();
     const errors = (validerEtape(stepId, {
       form, localisationDetail, locSelection, nouvelleCreation,

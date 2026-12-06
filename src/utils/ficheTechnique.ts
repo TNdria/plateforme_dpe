@@ -16,11 +16,7 @@ import {
   FICHE_NIVEAU, NIVEAU_COLONNES_EFFECTIF,
 } from "@/components/demandes/ConstantesColonnes";
 
-/* ============================================================
- * ✅ VORONOI — filtrage des villages/EPP qui alimentent réellement le futur
- *    (même logique que la carte : un village n'est conservé que s'il est plus
- *     proche du futur que de tout concurrent public non saturé).
- * ============================================================ */
+
 const SEUIL_SATURATION_ELEVES = 2000;
 
 const _estPriveEtab = (e) => {
@@ -627,7 +623,15 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     .signatures .g { text-align: left; width: 48%; }
     .signatures .d { text-align: right; margin-left: 52%; }
     .signatures .m { text-align: center; }
+    
+   
+    .signatures-row { display: flex; justify-content: space-between; margin-bottom: 54px; width: 100%; }
+    .signatures-row p { margin: 0; font-weight: bold; white-space: nowrap; width: auto; }
   `.replace(/\s+/g, " ");
+
+  const signaturesHtml = niveauKey === "lycee"
+    ? `<div class="signatures"><p class="g">Avis de Madame/Monsieur Le Directeur de la Planification de l'Éducation</p><p class="d">Avis de Madame/Monsieur le Directeur de l'Enseignement Secondaire</p><p class="g">Avis de Madame/Monsieur le Directeur Général en charge des Établissements Scolaires</p><p class="d">Avis de Madame/Monsieur Le Secrétaire Général</p><p class="m">Décision du Ministre de l'Éducation Nationale</p></div>`
+    : `<div class="signatures"><div class="signatures-row"><p class="g">Avis de la chef CISCO</p><p class="d">Avis de la DREN</p></div></div>`;
 
   return `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8" /><title>Fiche technique ${esc(nomEtab)}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>${css}</style></head><body>
   <div class="entete" style="text-align:center;"><p style="font-weight:bold;font-size:12pt;margin:0;text-align:center;color:#000000;">FICHE TECHNIQUE</p><p style="font-weight:bold;font-size:12pt;margin:0;text-align:center;color:#000000;">AUTORISATION D'OUVERTURE OFFICIELLE ${esc(cfg.de.toUpperCase())}${esc(cfg.long.toUpperCase())}</p><p style="font-weight:bold;font-size:12pt;margin:0;text-align:center;color:#000000;">${esc(nomEtab.toUpperCase())}</p></div>
@@ -643,7 +647,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   ${sousTitre("3", `Situation ${cfg.duNouveau}`)}${effectifsHtml}${infraHtml}${personnelHtml}
   <h2>CONCLUSION :</h2>
   <div class="conclusion">${tiret(c1)}${tiret(c2)}${tiret(c3)}${tiret(c4)}${tiret(c5)}<p class="verdict">${verdictComplet}</p></div>
-  <div class="signatures"><p class="g">Avis de Madame Le Directeur de la Planification de l'Éducation</p><p class="d">Avis de Monsieur le Directeur de l'Enseignement Secondaire</p><p class="g">Avis de Madame le Directeur Général en charge des Établissements Scolaires</p><p class="d">Avis de Madame Le Secrétaire Général</p><p class="m">Décision du Ministre de l'Éducation Nationale</p></div>
+  ${signaturesHtml}
   </body></html>`.trim();
 };
 

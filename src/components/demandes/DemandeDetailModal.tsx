@@ -36,6 +36,7 @@ import AnalyseInline, { normaliserStatutAnalyse } from "./AnalyseInline";
 import { InfoRow, DataTable, dateFR } from "./InfoRowEtDataTable";
 import DemandeLocalisationMap from "./DemandeLocalisationMap";
 import BoutonFicheTechnique from "./BoutonFicheTechnique";
+import BoutonProjetDecision from "./BoutonProjetDecision"; // ✅ IMPORT AJOUTÉ
 
 const NAVY = "bg-[#2f4a8a]";
 const CARTE = "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm rounded-xl";
@@ -414,7 +415,11 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
                     <p className="text-xs text-muted-foreground hidden sm:block">{analyseValidee ? "Les conditions essentielles sont respectées." : "Certaines conditions ne sont pas respectées."}</p>
                   </div>
                 </div>
-                <BoutonFicheTechnique demande={demande} analyseValidee={analyseValidee} vueRef={vueCarteRef} />
+                {/* ✅ AJOUT DU BOUTON PROJET DE DÉCISION À CÔTÉ DE LA FICHE TECHNIQUE */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <BoutonProjetDecision demande={demande} analyseValidee={analyseValidee} />
+                  <BoutonFicheTechnique demande={demande} analyseValidee={analyseValidee} vueRef={vueCarteRef} />
+                </div>
               </div>
 
               <AnalyseGlobaleInline verdict={verdictAnalyse} analyse={analyseNormes} />
