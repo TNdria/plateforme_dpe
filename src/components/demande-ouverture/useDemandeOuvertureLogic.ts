@@ -21,9 +21,6 @@ import {
   construirePersonnelDetail, formatDateForInput, validerEtape,
 } from "@/utils/demandeOuvertureHelpers";
 
-// ✅ Une zone / un village éligible n'est proposé que s'il se trouve
-//    à MOINS de 200 m du village sélectionné (non éligible).
-//    Applicable uniquement pour les niveaux Préscolaire et Primaire.
 const RAYON_PROPOSITION_ELIGIBLE_M = 200;
 
 function distanceEnMetres(alt) {
@@ -39,7 +36,6 @@ function filtrerAlternativesProches(alternatives) {
   const liste = Array.isArray(alternatives) ? alternatives : [];
   return liste.filter((alt) => {
     const d = distanceEnMetres(alt);
-    // distance inconnue : on ne peut pas l'exclure ; distance connue : doit être <= 200 m
     return d === null || d <= RAYON_PROPOSITION_ELIGIBLE_M;
   });
 }
@@ -74,6 +70,24 @@ function codeValide(valeur) {
   return !CODE_INVALIDE.has(String(valeur).trim().toLowerCase());
 }
 
+const nettoyerChaine = (chaine) => {
+  return String(chaine || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "")
+    .toUpperCase();
+};
+
+const estFichierValide = (codePiece, nomEtab, fichier) => {
+  if (!fichier) return false;
+  const nomFichierSansExt = fichier.name.split(".")[0];
+  const attendu = nettoyerChaine(`${codePiece}_${nomEtab}`);
+  const reel = nettoyerChaine(nomFichierSansExt);
+  return reel.includes(attendu);
+};
+
 export function useDemandeOuvertureLogic() {
   const { user, loading: authLoading } = useAuth();
 
@@ -86,7 +100,6 @@ export function useDemandeOuvertureLogic() {
 
   const MESSAGE_NON_CONNECTE = "Vous devez être connecté pour accéder à cette page.";
 
-  // États formulaire
   const [form, setForm] = useState(empty);
   const [nouvelleCreation, setNouvelleCreation] = useState(emptyNouvelleCreation);
   const [regularisation, setRegularisation] = useState(emptyRegularisation);
@@ -114,14 +127,12 @@ export function useDemandeOuvertureLogic() {
   const [etablissementsTrouves, setEtablissementsTrouves] = useState([]);
   const [etablissementSelectionne, setEtablissementSelectionne] = useState(null);
 
-  // Éligibilité
   const [eligibiliteVillageErreur, setEligibiliteVillageErreur] = useState("");
   const [villagesAlternatifsProposes, setVillagesAlternatifsProposes] = useState([]);
   const [eligibiliteStatut, setEligibiliteStatut] = useState("idle");
   const [codeVillageSelectionne, setCodeVillageSelectionne] = useState("");
   const [zoneProposeeSelectionnee, setZoneProposeeSelectionnee] = useState(null);
 
-  // Modal sécurité
   const [modalSecuriteOuvert, setModalSecuriteOuvert] = useState(false);
   const [modalSecuriteMessage, setModalSecuriteMessage] = useState("");
   const [codeEtabInvalide, setCodeEtabInvalide] = useState("");
@@ -129,7 +140,6 @@ export function useDemandeOuvertureLogic() {
   const [nomDren, setNomDren] = useState("");
   const [nomCisco, setNomCisco] = useState("");
 
-  // Réfs AbortController
   const rechercheAbortRef = useRef(null);
   const proxAbortRef = useRef(null);
   const villagesAbortRef = useRef(null);
@@ -145,7 +155,6 @@ export function useDemandeOuvertureLogic() {
   const niveauKey = niveauToKey(form.niveau_etab);
   const cfg = NIVEAU_CONFIG[niveauKey];
 
-  // Clés de dépendance
   const optionsKey = `${locSelection.dren || ""}|${locSelection.cisco || ""}|${locSelection.zap || ""}|${locSelection.commune || ""}`;
   const villagesKey = `${locSelection.fokontany || ""}|${niveauKey}`;
   const locCompleteKey = [
@@ -177,9 +186,6 @@ export function useDemandeOuvertureLogic() {
     setVillagesAlternatifsProposes([]);
   }, [estConnecte]);
 
-  // ============================================================
-  // RÔLES
-  // ============================================================
   const isAdminBase = !!user?.is_superuser || !!user?.is_staff;
   const hasCisco = codeValide(user?.cisco);
   const hasDren = codeValide(user?.dren);
@@ -234,9 +240,6 @@ export function useDemandeOuvertureLogic() {
     if (eligibiliteAbortRef.current) eligibiliteAbortRef.current.abort();
   };
 
-  // ============================================================
-  // EFFET 1 — PROXIMITÉ
-  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (form.type_demande !== "Nouvelle création") return;
@@ -334,9 +337,6 @@ export function useDemandeOuvertureLogic() {
     estConnecte,
   ]);
 
-  // ============================================================
-  // EFFET 2 — NOMS DREN/CISCO
-  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (isAdmin) return;
@@ -477,9 +477,6 @@ export function useDemandeOuvertureLogic() {
     return () => { actif = false; };
   }, [user, isAdmin, isCISCO, isDREN, estConnecte]);
 
-  // ============================================================
-  // VÉRIFICATION APPARTENANCE
-  // ============================================================
   const verifierAppartenanceCisco = (etab, niveauCible = null) => {
     if (!estConnecte) return { valide: false, message: MESSAGE_NON_CONNECTE };
     if (isAdmin) return { valide: true };
@@ -527,9 +524,6 @@ export function useDemandeOuvertureLogic() {
     return [];
   };
 
-  // ============================================================
-  // RESET AU CHANGEMENT DE TYPE
-  // ============================================================
   useEffect(() => {
     if (typeDemandePrecedentRef.current === form.type_demande) return;
     typeDemandePrecedentRef.current = form.type_demande;
@@ -584,9 +578,6 @@ export function useDemandeOuvertureLogic() {
     setCurrentStep(0);
   }, [form.type_demande, isAdmin, isCISCO, isDREN, nomDren, nomCisco, user]);
 
-  // ============================================================
-  // EFFET 3 — OPTIONS DE LOCALISATION
-  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (form.type_demande !== "Nouvelle création") return;
@@ -643,9 +634,6 @@ export function useDemandeOuvertureLogic() {
     return () => controller.abort();
   }, [optionsKey, form.type_demande, estConnecte]);
 
-  // ============================================================
-  // EFFET 4 — VILLAGES
-  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (form.type_demande !== "Nouvelle création") return;
@@ -686,9 +674,6 @@ export function useDemandeOuvertureLogic() {
     };
   }, [villagesKey, form.type_demande, estConnecte]);
 
-  // ============================================================
-  // EFFET 5 — RECHERCHE ÉTABLISSEMENT
-  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (form.type_demande !== "Régularisation") {
@@ -784,7 +769,6 @@ export function useDemandeOuvertureLogic() {
     };
   }, [form.type_demande, form.nom_etab, form.code_etab, estConnecte]);
 
-  // Reset sur changement niveau
   useEffect(() => {
     if (ignorerResetNiveauRef.current) { ignorerResetNiveauRef.current = false; return; }
     setChampsZapValeurs({});
@@ -802,9 +786,6 @@ export function useDemandeOuvertureLogic() {
     setZoneProposeeSelectionnee(null);
   }, [niveauKey]);
 
-  // ============================================================
-  // STEPS
-  // ============================================================
   const steps = useMemo(() => {
     const s = [
       { id: "general", label: "Informations générales" },
@@ -841,15 +822,41 @@ export function useDemandeOuvertureLogic() {
   const changeInfoComplementaire = (key, value) => { if (!estConnecte) return; setInfoComplementaire((f) => ({ ...f, [key]: value })); clearFieldError(key); };
   const changeChampZap = (key, value) => { if (!estConnecte) return; setChampsZapValeurs((f) => ({ ...f, [key]: value })); clearFieldError(key); };
   const changeEnseignants = (newRows) => { if (!estConnecte) return; setRessources((r) => ({ ...r, enseignants: newRows })); clearFieldError("enseignants"); };
+  
   const changePiece = (index, file) => {
     if (!estConnecte) return;
-    setPieces((liste) => liste.map((piece, i) => (i === index ? { ...piece, fichier: file } : piece)));
-    clearFieldError(`piece.${index}`);
+
+    if (!file) {
+      setPieces((liste) => liste.map((p, i) => (i === index ? { ...p, fichier: null } : p)));
+      clearFieldError(`piece.${index}`);
+      return;
+    }
+
+    const piece = pieces[index];
+    const nomEtab = form.nom_etab || "etablissement";
+    
+    setPieces((liste) => liste.map((p, i) => (i === index ? { ...p, fichier: file } : p)));
+
+    if (!estFichierValide(piece.code, nomEtab, file)) {
+      setValidationErrors((prev) => {
+        const stepId = "pieces";
+        const existing = prev[stepId] || [];
+        return {
+          ...prev,
+          [stepId]: [
+            ...existing.filter((e) => e.field !== `piece.${index}`),
+            {
+              field: `piece.${index}`,
+              message: `Renommer votre fichier en : "${piece.code}_${nomEtab}".`,
+            },
+          ],
+        };
+      });
+    } else {
+      clearFieldError(`piece.${index}`);
+    }
   };
 
-  // ============================================================
-  // ÉLIGIBILITÉ VILLAGE
-  // ============================================================
   const verifierVillageSelectionne = (nomVillage, codeCisco, codeVillage, commune) => {
     if (!estConnecte) {
       setEligibiliteStatut("non_eligible");
@@ -890,8 +897,6 @@ export function useDemandeOuvertureLogic() {
 
         if (data?.eligible === false) {
           const alternativesBrutes = Array.isArray(data.alternatives) ? data.alternatives : [];
-
-          // ✅ Filtre à 200 m du village sélectionné (uniquement préscolaire/primaire)
           const alternativesProches = filtrerAlternativesProches(alternativesBrutes);
 
           let message;
@@ -900,14 +905,10 @@ export function useDemandeOuvertureLogic() {
               ? `Le village « ${nomVillage} » n'est pas éligible pour une nouvelle création. Zones éligibles à moins de ${RAYON_PROPOSITION_ELIGIBLE_M} m :`
               : `Le village « ${nomVillage} » n'est pas éligible pour une nouvelle création. Aucune zone éligible à moins de ${RAYON_PROPOSITION_ELIGIBLE_M} m près du village « ${nomVillage} ».`;
           } else {
-            // ✅ Message corrigé : on remplace le message backend "dans la commune « X »" par
-            //    "près du village « Y »" en se basant sur le nom du village sélectionné.
             let detailBrut =
               data.detail || `Le village « ${nomVillage} » n'est pas éligible pour une nouvelle création.`;
             detailBrut = String(detailBrut);
 
-            // Remplacement ciblé de "dans la commune « ... »" ou "dans la commune ..." par
-            // "près du village « ... »" en utilisant nomVillage.
             const communePattern = /dans\s+la\s+commune\s*(«[^»]*»|"[^"]*"|[^\s.,;]+)/gi;
             if (communePattern.test(detailBrut)) {
               detailBrut = detailBrut.replace(
@@ -916,7 +917,6 @@ export function useDemandeOuvertureLogic() {
               );
             }
 
-            // Normalisation des rayons (2 km / 800 m -> 200 m)
             message = detailBrut
               .replace(/\b2\s?km\b/gi, `${RAYON_PROPOSITION_ELIGIBLE_M} m`)
               .replace(/\b800\s?m\b/gi, `${RAYON_PROPOSITION_ELIGIBLE_M} m`);
@@ -1271,6 +1271,15 @@ export function useDemandeOuvertureLogic() {
       regularisation, ressources, pieces, cfg, villageLoading,
     }) || []).filter((e) => !(emailVide && e?.field === "email_demandeur"));
 
+    // ✅ CORRECTION : Rendre la date d'ouverture facultative pour la Régularisation
+    if (stepId === "regularisation" && form.type_demande === "Régularisation") {
+      const erreursSansDate = errors.filter((e) => e.field !== "date_ouverture");
+      if (erreursSansDate.length !== errors.length) {
+         errors.length = 0;
+         errors.push(...erreursSansDate);
+      }
+    }
+
     if (stepId === "localisation" && validationEligibiliteBloquante()) {
       errors.push({ field: "village", message: eligibiliteVillageErreur });
     }
@@ -1284,6 +1293,21 @@ export function useDemandeOuvertureLogic() {
       const verification = verifierAppartenanceCisco(etablissementSelectionne, form.niveau_etab);
       if (!verification.valide) errors.push({ field: "code_etab", message: verification.message });
     }
+
+    if (stepId === "pieces") {
+      pieces.forEach((piece, index) => {
+        if (piece.fichier) {
+          const nomEtab = form.nom_etab || "etablissement";
+          if (!estFichierValide(piece.code, nomEtab, piece.fichier)) {
+            errors.push({
+              field: `piece.${index}`,
+              message: `Renommer votre fichier en : "${piece.code}_${nomEtab}".`,
+            });
+          }
+        }
+      });
+    }
+
     return errors;
   };
 
@@ -1413,7 +1437,13 @@ export function useDemandeOuvertureLogic() {
             const formData = new FormData();
             formData.append("demande", demandeId);
             formData.append("nom_piece", piece.nom);
-            formData.append("fichier", piece.fichier);
+            // ✅ ICI ON RENOMME LE FICHIER AVANT ENVOI
+            const extension = piece.fichier.name.split('.').pop();
+            const nomNettoye = nettoyerChaine(`${piece.code}_${form.nom_etab || "etablissement"}`);
+            const nouveauNom = `${nomNettoye}.${extension}`;
+            const fichierRenomme = new File([piece.fichier], nouveauNom, { type: piece.fichier.type });
+            
+            formData.append("fichier", fichierRenomme);
             formData.append("fourni", true);
             await pieceFournieService.create(formData);
           }
