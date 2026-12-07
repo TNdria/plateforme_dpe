@@ -728,26 +728,63 @@ export const authApi = {
   logout: () => fetchAPI<any>('/login/logout/', { method: 'POST' }),
 };
 
+// Cache mémoire DataViz : évite les rechargements identiques et fusionne
+// les requêtes simultanées. Les erreurs ne sont jamais mises en cache.
+const DATAVIZ_CACHE_TTL_MS = 5 * 60 * 1000;
+const datavizCache = new Map<string, { expiresAt: number; data: unknown }>();
+const datavizInFlight = new Map<string, Promise<unknown>>();
+
+function fetchDataVizCached<T>(endpoint: string): Promise<T> {
+  const now = Date.now();
+  const cached = datavizCache.get(endpoint);
+
+  if (cached && cached.expiresAt > now) {
+    return Promise.resolve(cached.data as T);
+  }
+  if (cached) datavizCache.delete(endpoint);
+
+  const pending = datavizInFlight.get(endpoint);
+  if (pending) return pending as Promise<T>;
+
+  const request = fetchAPI<T>(endpoint)
+    .then((data) => {
+      datavizCache.set(endpoint, {
+        data,
+        expiresAt: Date.now() + DATAVIZ_CACHE_TTL_MS,
+      });
+      return data;
+    })
+    .finally(() => {
+      datavizInFlight.delete(endpoint);
+    });
+
+  datavizInFlight.set(endpoint, request);
+  return request;
+}
+
+export function clearDataVizCache(): void {
+  datavizCache.clear();
+}
+
 // DataViz API - Django uniquement, sans fallback Supabase
 export const datavizApi = {
-  getHeatmapN0: () => fetchAPI<any[]>('/dataviz/layerHeatmapEtabN0/'),
-  getHeatmapN1: () => fetchAPI<any[]>('/dataviz/layerHeatmapEtabN1/'),
-  getHeatmapN2: () => fetchAPI<any[]>('/dataviz/layerHeatmapEtabN2/'),
-  getHeatmapN3: () => fetchAPI<any[]>('/dataviz/layerHeatmapEtabN3/'),
-  getLayerDren: () => fetchAPI<any[]>('/dataviz/layerDren/'),
-  getLayerCisco: () => fetchAPI<any[]>('/dataviz/layerCisco/'),
+  getHeatmapN0: () => fetchDataVizCached<any[]>('/dataviz/layerHeatmapEtabN0/'),
+  getHeatmapN1: () => fetchDataVizCached<any[]>('/dataviz/layerHeatmapEtabN1/'),
+  getHeatmapN2: () => fetchDataVizCached<any[]>('/dataviz/layerHeatmapEtabN2/'),
+  getHeatmapN3: () => fetchDataVizCached<any[]>('/dataviz/layerHeatmapEtabN3/'),
+  getLayerDren: () => fetchDataVizCached<any[]>('/dataviz/layerDren/'),
+  getLayerCisco: () => fetchDataVizCached<any[]>('/dataviz/layerCisco/'),
   getLayerCommune: (code: number) =>
-    fetchAPI<any[]>(`/dataviz/layerCommune/${code}`),
+    fetchDataVizCached<any[]>(`/dataviz/layerCommune/${code}`),
   getDataDren: (niveau: number) =>
-    fetchAPI<any[]>(`/dataviz/getDataDren/?niveau=${niveau}`),
+    fetchDataVizCached<any[]>(`/dataviz/getDataDren/?niveau=${niveau}`),
   getDataCisco: (niveau: number) =>
-    fetchAPI<any[]>(`/dataviz/getDataCisco/?niveau=${niveau}`),
+    fetchDataVizCached<any[]>(`/dataviz/getDataCisco/?niveau=${niveau}`),
   getDataCommune: (code: number, niveau: number) =>
-    fetchAPI<any[]>(`/dataviz/getDataCommune/${code}?niveau=${niveau}`),
+    fetchDataVizCached<any[]>(`/dataviz/getDataCommune/${code}?niveau=${niveau}`),
   getDataEtab: (code: number, niveau: number) =>
-    fetchAPI<any[]>(`/dataviz/getDataEtab/${code}/?niveau=${niveau}`),
+    fetchDataVizCached<any[]>(`/dataviz/getDataEtab/${code}/?niveau=${niveau}`),
 };
-
 // ==================== DONNEES API - DJANGO DIRECT ====================
 export const donneesApi = {
   getDrens: () => fetchDB<Dren[]>('getDrens'),

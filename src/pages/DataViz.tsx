@@ -147,16 +147,31 @@ const InvalidateOnResize = ({ trigger }: { trigger: unknown }) => {
 
 const FitBounds = ({ data }: { data: any }) => {
   const map = useMap();
+  const lastBoundsRef = useRef<L.LatLngBounds | null>(null);
+
   useEffect(() => {
     if (!data) return;
+
     try {
-      const layer = L.geoJSON(data);
-      const bounds = layer.getBounds();
-      if (bounds.isValid()) map.fitBounds(bounds, { padding: [20, 20] });
+      const bounds = L.geoJSON(data).getBounds();
+      if (!bounds.isValid()) return;
+
+      const previous = lastBoundsRef.current;
+      const sameBounds =
+        previous !== null &&
+        previous.getSouthWest().equals(bounds.getSouthWest()) &&
+        previous.getNorthEast().equals(bounds.getNorthEast());
+
+      // Ne déplace pas la carte si les limites n'ont pas changé.
+      if (sameBounds) return;
+
+      map.fitBounds(bounds, { padding: [20, 20] });
+      lastBoundsRef.current = bounds;
     } catch {
       /* ignore invalid geojson */
     }
   }, [data, map]);
+
   return null;
 };
 
