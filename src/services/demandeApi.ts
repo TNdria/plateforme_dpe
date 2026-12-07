@@ -27,7 +27,7 @@ const BASE_URL_NORMALISEE = normalizeDjangoBackendUrl(
 
 async function getCsrfToken() {
   const response = await fetch(
-    `${BASE_URL_NORMALISEE}/csrf/`,
+    `${BASE_URL_NORMALISEE}/sig/csrf/`,
     {
       method: "GET",
       credentials: "include",
@@ -188,12 +188,14 @@ async function request(path, options = {}) {
 // ============================================================
 
 export const api = {
+  // Consultation
   get: (path, options = {}) =>
     request(path, {
       ...options,
       method: "GET",
     }),
 
+  // Enregistrement
   post: (path, body, options = {}) =>
     request(path, {
       ...options,
@@ -205,6 +207,7 @@ export const api = {
           : JSON.stringify(body ?? {}),
     }),
 
+  // Modification
   patch: (path, body, options = {}) =>
     request(path, {
       ...options,
@@ -216,6 +219,7 @@ export const api = {
           : JSON.stringify(body ?? {}),
     }),
 
+  // Suppression
   del: (path, options = {}) =>
     request(path, {
       ...options,
