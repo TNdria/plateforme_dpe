@@ -1141,8 +1141,8 @@ const SIG = () => {
 
     map.on("baselayerchange", (e: any) => {
       const z = map.getZoom();
-      const isDark = e.name !== "DEFAULT" && e.name !== "OSM";
-      const color = isDark ? "white" : "black";
+      const isDark = e.name !== "DEFAULT" && e.name !== "OSM" && e.name !== "MAPBOX";
+      const color = isDark ? "dodgerblue" : "black";
       if (z > 12) {
         document
           .querySelectorAll<HTMLElement>(".label-etab")

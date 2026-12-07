@@ -2448,7 +2448,6 @@ const Besoins = () => {
 
         {/* KPI cards (catégorie active) */}
         <div
-          key={categorie}
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 animate-fade-in"
           style={{ animationDelay: "120ms" }}
         >
@@ -2493,7 +2492,6 @@ const Besoins = () => {
 
         {/* Table card */}
         <Card
-          key={categorie}
           className="border-border/60 shadow-sm overflow-hidden animate-fade-in"
           style={{ animationDelay: "180ms" }}
         >
