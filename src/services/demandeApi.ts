@@ -25,16 +25,34 @@ const BASE_URL_NORMALISEE = normalizeDjangoBackendUrl(
 // TOKEN CSRF DJANGO
 // ============================================================
 
-function getCsrfToken() {
-  if (typeof document === "undefined") {
-    return null;
-  }
-
-  const match = document.cookie.match(
-    /(?:^|;\s*)csrftoken=([^;]+)/
+async function getCsrfToken() {
+  const response = await fetch(
+    `${BASE_URL_NORMALISEE}/csrf/`,
+    {
+      method: "GET",
+      credentials: "include",
+      headers: {
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    }
   );
 
-  return match ? decodeURIComponent(match[1]) : null;
+  if (!response.ok) {
+    throw new Error(
+      `Impossible de récupérer le token CSRF : ${response.status}`
+    );
+  }
+
+  const data = await response.json();
+
+  if (!data?.csrfToken) {
+    throw new Error(
+      "Le serveur n'a pas retourné de token CSRF."
+    );
+  }
+
+  return data.csrfToken;
 }
 
 // ============================================================
@@ -46,6 +64,10 @@ async function request(path, options = {}) {
     typeof FormData !== "undefined" &&
     options.body instanceof FormData;
 
+  const method = String(
+    options.method || "GET"
+  ).toUpperCase();
+
   const headers = {
     Accept: "application/json",
 
@@ -56,9 +78,20 @@ async function request(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const csrfToken = getCsrfToken();
+  // ==========================================================
+  // RÉCUPÉRATION AUTOMATIQUE DU TOKEN CSRF
+  // ==========================================================
 
-  if (csrfToken) {
+  const unsafeMethods = [
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+  ];
+
+  if (unsafeMethods.includes(method)) {
+    const csrfToken = await getCsrfToken();
+
     headers["X-CSRFToken"] = csrfToken;
   }
 
@@ -73,6 +106,7 @@ async function request(path, options = {}) {
     const response = await fetch(url, {
       credentials: "include",
       ...options,
+      method,
       headers,
     });
 
