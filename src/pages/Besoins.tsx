@@ -1067,6 +1067,16 @@ const dedupeByCodeEtab = (rows: any[]): any[] => {
   return Array.from(byCode.values());
 };
 
+const getTeacherStatusCounts = (row: any) => ({
+  fonctionnaires: pickNumRaw(row, ["ENS_FONCTIONNAIRES"]) ?? 0,
+  contractuels: pickNumRaw(row, ["ENS_CONTRACTUELS"]) ?? 0,
+  framSubventionnes: pickNumRaw(row, ["ENS_FRAM_SUBVENTIONNES"]) ?? 0,
+  framNonSubventionnes: pickNumRaw(row, ["ENS_FRAM_NON_SUBVENTIONNES"]) ?? 0,
+  fonctionnaire: pickNumRaw(row, ["FONCTIONNAIRE"]) ?? 0,
+  framSub: pickNumRaw(row, ["FRAM_SUB"]) ?? 0,
+  framNonSub: pickNumRaw(row, ["FRAM_NON_SUB"]) ?? 0,
+});
+
 const computeRow = (row: any, cat: CategorieDef, niveau: Niveau) => {
   const eff = getEffectifs(row);
   const computedRequis = cat.computeRequis ? cat.computeRequis(eff, niveau, row) : 0;
@@ -1078,9 +1088,26 @@ const computeRow = (row: any, cat: CategorieDef, niveau: Niveau) => {
     case "salles":
       existant = pickNumRaw(row, ["SDC_EXISTANT", "SDC_BE", "sdc_be"]) ?? 0;
       break;
-    case "enseignants":
-      existant = pickNumRaw(row, ["ENS_EXISTANT", "en_classe"]) ?? 0;
+    case "enseignants": {
+      const statusKeys = [
+        "ENS_FONCTIONNAIRES",
+        "ENS_CONTRACTUELS",
+        "ENS_FRAM_SUBVENTIONNES",
+        "ENS_FRAM_NON_SUBVENTIONNES",
+      ];
+      const hasStatusData = statusKeys.some((key) => row?.[key] != null);
+
+      if (hasStatusData) {
+        const counts = getTeacherStatusCounts(row);
+        existant =
+          counts.fonctionnaires +
+          counts.contractuels +
+          counts.framSubventionnes;
+      } else {
+        existant = pickNumRaw(row, ["ENS_EXISTANT", "en_classe"]) ?? 0;
+      }
       break;
+    }
     case "tb":
       existant = pickNumRaw(row, ["PLACES", "places_n2", "places_n3"]) ?? 0;
       break;
@@ -1573,8 +1600,17 @@ const Besoins = () => {
       const codeZap = String(row?.CODE_ZAP ?? row?.code_zap ?? "").trim();
       const zapName = String(row?.ZAP ?? row?.zap ?? row?.NOM_ZAP ?? row?.nom_zap ?? "").trim();
 
+      const enseignantsStatuts = getTeacherStatusCounts(row);
+
       return {
         ...row,
+        ENS_FONCTIONNAIRES: enseignantsStatuts.fonctionnaires,
+        ENS_CONTRACTUELS: enseignantsStatuts.contractuels,
+        ENS_FRAM_SUBVENTIONNES: enseignantsStatuts.framSubventionnes,
+        ENS_FRAM_NON_SUBVENTIONNES: enseignantsStatuts.framNonSubventionnes,
+        FONCTIONNAIRE: enseignantsStatuts.fonctionnaire,
+        FRAM_SUB: enseignantsStatuts.framSub,
+        FRAM_NON_SUB: enseignantsStatuts.framNonSub,
         ZONE: zone,
         CODE_ZAP: codeZap,
         ZAP_LABEL: zapName || codeZap,
@@ -2021,6 +2057,16 @@ const Besoins = () => {
       );
     }
 
+    const statusCols: any[] =
+      activeCat.id === "enseignants"
+        ? [
+            numCol("FONCTIONNAIRE", "Fonctionnaires", 130),
+            numCol("ENS_CONTRACTUELS", "Contractuels", 130),
+            numCol("FRAM_SUB", "FRAM subventionné", 150),
+            numCol("FRAM_NON_SUB", "FRAM non subventionné", 180),
+          ]
+        : [];
+
     const metricCols: any[] = [
       numCol("REQUIS", "Requis", 100),
       numCol("EXISTANT", "Existant", 100),
@@ -2055,8 +2101,8 @@ const Besoins = () => {
       },
     ];
 
-    return [...baseCols, ...detailCols, ...metricCols];
-  }, [zapMap, niveau]);
+    return [...baseCols, ...detailCols, ...statusCols, ...metricCols];
+  }, [zapMap, niveau, activeCat.id]);
 
   const handleExportCategory = (catId: Categorie) => {
     const filtered = filteredData;
@@ -2073,6 +2119,14 @@ const Besoins = () => {
         "Code établissement": row.CODE_ETAB ?? "",
         Zone: row.ZONE ?? "",
         Effectifs: row.EFFECTIFS ?? 0,
+        ...(catId === "enseignants"
+          ? {
+              Fonctionnaires: getTeacherStatusCounts(row).fonctionnaires,
+              Contractuels: getTeacherStatusCounts(row).contractuels,
+              "FRAM subventionnés": getTeacherStatusCounts(row).framSubventionnes,
+              "FRAM non subventionnés": getTeacherStatusCounts(row).framNonSubventionnes,
+            }
+          : {}),
         Requis: metric.requis,
         Existant: metric.existant,
         Besoin: metric.besoin,
@@ -2470,6 +2524,7 @@ const Besoins = () => {
             accent="info"
             label={`Existant (${activeCat.unit})`}
             value={formatNumber(stats.existant)}
+            detail={activeCat.id === "enseignants" ? "Statuts comptés : Fonctionnaires, Contractuels et FRAM subventionnés" : undefined}
             hint="Ressources actuelles"
           />
           <StatCard
@@ -3006,6 +3061,7 @@ const StatCard = ({
   label,
   value,
   hint,
+  detail,
   progress,
 }: {
   icon: any;
@@ -3013,6 +3069,7 @@ const StatCard = ({
   label: string;
   value: string;
   hint?: string;
+  detail?: string;
   progress?: number;
 }) => {
   const styles: Record<Accent, { ring: string; iconBg: string; iconColor: string; bar: string }> = {
@@ -3080,9 +3137,14 @@ const StatCard = ({
 
       {/* Footer */}
       <div className="px-4 pt-3 pb-4 border-t border-border/30 text-center">
-        <div className="min-h-[36px] flex items-center justify-center">
+        <div className="flex flex-col items-center justify-center gap-1">
+          {detail && (
+            <p className="px-4 text-[10px] text-muted-foreground leading-relaxed">
+              {detail}
+            </p>
+          )}
           {hint && (
-            <p className="text-xs text-muted-foreground text-center leading-relaxed">{hint}</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">{hint}</p>
           )}
         </div>
 
