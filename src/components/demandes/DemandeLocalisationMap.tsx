@@ -1,11 +1,11 @@
 // @ts-nocheck
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo } from "react";
 import {
   MapContainer, TileLayer, Marker, Popup, Circle, Polygon, Polyline, Tooltip, useMap,
 } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { AlertTriangle, Eye, EyeOff, MapPin, Layers, ChevronDown } from "lucide-react";
+import { AlertTriangle, MapPin } from "lucide-react";
 
 import {
   getLocalisationValue, getPosition, getNomAireItem,
@@ -29,6 +29,9 @@ export const COULEUR_RAYON = "#6b7280";
 export const COULEUR_LIGNE_INTERSECTION = "#000000";
 export const COULEUR_VILLAGE_NON_ELIGIBLE = ORS_COLORS.nonEligible;
 export const COULEUR_ZONE_PROPOSEE = ORS_COLORS.eligible;
+
+// Couleur de remplissage de la zone Voronoï du futur établissement (Bleu plus visible)
+export const COULEUR_ZONE_VORONOI = "#60a5fa";
 
 const STYLE_COMMUNE = {
   fillColor: ORS_COLORS.limiteDren,
@@ -139,7 +142,7 @@ const analyserVoronoi = (centres, pointsBruts, rKm) => {
   const versLatLng = (x, y) => [lat0 + y / KM_PAR_DEG_LAT, lng0 + x / kmParDegLng];
   const xy = centres.map((c) => versXY(c.pos));
 
-  const lignes = [];
+  const polygones = [];
   centres.forEach((c, i) => {
     let poly = Array.from({ length: 72 }, (_, k) => {
       const t = (2 * Math.PI * k) / 72;
@@ -154,17 +157,13 @@ const analyserVoronoi = (centres, pointsBruts, rKm) => {
       poly = clipDemiPlan(poly, dx, dy, cst);
       if (!poly.length) break;
     }
-    for (let a = 0; a < poly.length; a++) {
-      const P = poly[a];
-      const Q = poly[(a + 1) % poly.length];
-      const dist = (p) => Math.hypot(p.x - xy[i].x, p.y - xy[i].y);
-      const M = { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2 };
-      const surCercle = Math.abs(dist(P) - rKm) < 1e-3 && Math.abs(dist(Q) - rKm) < 1e-3 && Math.abs(dist(M) - rKm) < 0.02 * rKm;
-      if (surCercle) continue;
-      if (Math.hypot(P.x - Q.x, P.y - Q.y) < 1e-6) continue;
-      lignes.push({
-        positions: [versLatLng(P.x, P.y), versLatLng(Q.x, Q.y)],
-        noms: [c.nom],
+
+    if (poly.length > 2) {
+      polygones.push({
+        positions: poly.map((p) => versLatLng(p.x, p.y)),
+        nom: c.nom,
+        // Seul l'index 0 (le futur / demandé établissement) sera colorié en bleu
+        isFuture: i === 0,
       });
     }
   });
@@ -187,12 +186,32 @@ const analyserVoronoi = (centres, pointsBruts, rKm) => {
     if (bd <= rKm + 0.05) comptes[best] += 1;
   });
 
-  return { lignes, comptes, alimente };
+  return { polygones, comptes, alimente };
 };
 
 const LARGEUR_REFERENCE_PX = 800;
 const TAILLE_NOM_NORMAL = 8;
 const TAILLE_NOM_NOUVEAU = 11;
+
+// Point simple sans label de nom (pour les points alimentant les établissements proches)
+const createDotMapIcon = (
+  background,
+  size = 10,
+  avecCapture = false,
+  echelleTexte = 1,
+) => {
+  const k = avecCapture ? echelleTexte : 1;
+  const sz = Math.max(4, Math.round(size * k));
+  const borderW = Math.max(1, Math.round(1.5 * k));
+
+  return L.divIcon({
+    className: "fiche-labeled-marker",
+    html: `<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${background};border:${borderW}px solid #ffffff;box-shadow:0 1px 3px rgba(15,23,42,.45);"></div>`,
+    iconSize: [sz, sz],
+    iconAnchor: [sz / 2, sz / 2],
+    popupAnchor: [0, -Math.round(sz / 2)],
+  });
+};
 
 const createLabeledMapIcon = (
   background, border, symbol, label,
@@ -579,13 +598,6 @@ const positionPointAire = (a, niveauKey) => {
 const nomPointAire = (info) =>
   info?.nom_inferieur || info?.nom_village || info?.nom || info?.nom_etab || "Point";
 
-const estNouvelleCreationDemande = (demande) => {
-  const t = String(demande?.type_demande || demande?.type_demande_label || "")
-    .toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if (t.includes("regularisation")) return false;
-  return t.includes("nouvelle") || (!t && !!demande?.nouvelle_creation);
-};
-
 export default function DemandeLocalisationMap({
   demande,
   etablissementsProches,
@@ -602,18 +614,11 @@ export default function DemandeLocalisationMap({
   fondKeyInitial = "default",
   afficherAnalyseSpatialeInitiale = false,
 }) {
-  const [afficherAnalyseSpatiale, setAfficherAnalyseSpatiale] = useState(
-    Boolean(afficherAnalyseSpatialeInitiale)
-  );
-  const [fondKey, setFondKey] = useState(fondKeyInitial || "default");
-  const [panneauOuvert, setPanneauOuvert] = useState(true);
+  // L'analyse spatiale est TOUJOURS affichée
+  const afficherAnalyseSpatiale = true;
 
-  useEffect(() => {
-    if (avecCapture) {
-      setFondKey(fondKeyInitial || "default");
-      setAfficherAnalyseSpatiale(Boolean(afficherAnalyseSpatialeInitiale));
-    }
-  }, [avecCapture, fondKeyInitial, afficherAnalyseSpatialeInitiale]);
+  // Le fond de carte est TOUJOURS "default"
+  const fondKey = "default";
 
   const niveauKey = niveauToKey(demande?.niveau_etab || demande?.niveau);
   const niveauLabel = mapNiveau(demande?.niveau_etab || demande?.niveau);
@@ -632,8 +637,8 @@ export default function DemandeLocalisationMap({
   })();
   const futurePosition = positionZone || positionDemande;
 
-  const estNouvelleCreation = estNouvelleCreationDemande(demande);
-  const modeVoronoi = modeVoronoiProp === null ? estNouvelleCreation : Boolean(modeVoronoiProp);
+  // Voronoï activé pour Nouvelle création ET Régularisation
+  const modeVoronoi = modeVoronoiProp === null ? true : Boolean(modeVoronoiProp);
 
   const voisinsVisibles = afficherAnalyseSpatiale;
   const afficherAnneauxVoisins = afficherAnalyseSpatiale;
@@ -674,9 +679,17 @@ export default function DemandeLocalisationMap({
   const nearbySource = candidatsProximite.filter((item) => estDansRayonAnalyse(item, futurePosition, rayonCarte));
 
   const recrutementAvecCoord = recrutement.filter((item) => Boolean(getPosition(item)));
-  const nearby = withPosition(nearbySource);
-  const feedersBruts = withPosition(recrutementAvecCoord);
+  // En régularisation, éviter qu'un doublon à la même position que l'établissement demandé apparaisse en voisin
+  const nearbyBruts = withPosition(nearbySource);
+  const nearby = futurePosition
+    ? nearbyBruts.filter(({ position }) => {
+        const [latP, lngP] = position;
+        const [latN, lngN] = futurePosition;
+        return !(Math.abs(latP - latN) < 0.0001 && Math.abs(lngP - lngN) < 0.0001);
+      })
+    : nearbyBruts;
 
+  const feedersBruts = withPosition(recrutementAvecCoord);
   const feeders = futurePosition
     ? feedersBruts.filter(({ position }) => {
         const [latF, lngF] = position;
@@ -743,8 +756,6 @@ export default function DemandeLocalisationMap({
     nearby.map(({ position }) => position.join(",")).join("|"),
     rayonNormeKm, nomNouveau,
   ]);
-
-  const lignesAffichees = voronoi ? voronoi.lignes : lignesIntersection;
 
   const contourCommune = extraireContour(demande, "commune");
   const contourFokontany = extraireContour(demande, "fokontany");
@@ -842,6 +853,40 @@ export default function DemandeLocalisationMap({
           )}
           {!avecCapture && <ForceMinZoom minZoom={minZoomCarte} />}
 
+          {/* Couche des Polygones de Voronoï : seule la zone du futur/demandé établissement est coloriée en bleu */}
+          {afficherLignes && voronoi && voronoi.polygones && voronoi.polygones.map((poly, index) => (
+            <Polygon
+              key={`voronoi-poly-${index}`}
+              positions={poly.positions}
+              pathOptions={{
+                color: COULEUR_LIGNE_INTERSECTION,
+                weight: poids(2),
+                opacity: 0.9,
+                fillColor: COULEUR_ZONE_VORONOI,
+                fillOpacity: poly.isFuture ? 0.45 : 0,
+                fill: poly.isFuture,
+              }}
+            >
+              <Tooltip sticky>
+                <strong>Zone d'influence : {poly.nom}</strong>
+              </Tooltip>
+            </Polygon>
+          ))}
+
+          {/* Couche des lignes d'intersection simples (hors mode Voronoi) */}
+          {afficherLignes && !voronoi && lignesIntersection.map((ligne, index) => (
+            <Polyline
+              key={`intersection-${index}`}
+              positions={ligne.positions}
+              pathOptions={{ color: COULEUR_LIGNE_INTERSECTION, weight: poids(2), opacity: 0.9 }}
+            >
+              <Tooltip sticky>
+                <strong>Ligne d'intersection</strong><br />
+                {ligne.noms[0]} ↔ {ligne.noms[1]}
+              </Tooltip>
+            </Polyline>
+          ))}
+
           {contourCommune && contourCommune.length >= 3 && (
             <Polygon
               positions={contourCommune}
@@ -872,6 +917,7 @@ export default function DemandeLocalisationMap({
                 </Circle>
               )}
 
+              {/* Points de l'aire des écoles proches : point agrandi sans label de nom */}
               {voisinsVisibles && points.map((pt, i) => {
                 const nomLieu = nomPointAire(pt.info);
                 const al = infoAlimente(pt.pos);
@@ -881,9 +927,11 @@ export default function DemandeLocalisationMap({
                     key={`voisin-pt-${index}-${i}`}
                     position={pt.pos}
                     zIndexOffset={50}
-                    icon={createLabeledMapIcon(
-                      hors ? COULEUR_HORS_ZONE : COULEUR_COUVERT, null, "",
-                      nomLieu, "", 5, 180, "dot", avecCapture, echelleTexte
+                    icon={createDotMapIcon(
+                      hors ? COULEUR_HORS_ZONE : COULEUR_COUVERT,
+                      10,
+                      avecCapture,
+                      echelleTexte
                     )}
                   >
                     <Tooltip direction="top">
@@ -909,25 +957,6 @@ export default function DemandeLocalisationMap({
               <Tooltip sticky><strong>Rayon réglementaire : {rayonLabel}</strong></Tooltip>
             </Circle>
           )}
-
-          {afficherLignes && lignesAffichees.map((ligne, index) => (
-            <Polyline
-              key={`intersection-${index}`}
-              positions={ligne.positions}
-              pathOptions={{ color: COULEUR_LIGNE_INTERSECTION, weight: poids(2), opacity: 0.9 }}
-            >
-              <Tooltip sticky>
-                {voronoi ? (
-                  <strong>Limite d'influence (Voronoi)</strong>
-                ) : (
-                  <>
-                    <strong>Ligne d'intersection</strong><br />
-                    {ligne.noms[0]} ↔ {ligne.noms[1]}
-                  </>
-                )}
-              </Tooltip>
-            </Polyline>
-          ))}
 
           {afficherFuturePosition && (
             <Marker
@@ -1021,6 +1050,7 @@ export default function DemandeLocalisationMap({
               <Marker
                 key={`proche-${index}`}
                 position={position}
+                zIndexOffset={300}
                 icon={
                   hors
                     ? createLabeledMapIcon(COULEUR_HORS_ZONE, null, "", label.main, label.secondary, 9, 200, "dot", avecCapture, echelleTexte)
@@ -1050,14 +1080,22 @@ export default function DemandeLocalisationMap({
             const label = getMapPointLabel(item, niveauKey, "alimentant", demandeContext);
             const hors = estHorsRayon(item);
             const al = infoAlimente(position);
+            // Si ce point alimente un établissement proche (owner > 0), on affiche uniquement un point agrandi sans nom
+            const alimenteEtabProche = Boolean(al && al.owner !== 0);
+            const couleurPoint = hors ? COULEUR_HORS_ZONE : COULEUR_COUVERT;
             return (
               <Marker
                 key={`alimentant-${index}`}
                 position={position}
-                icon={createLabeledMapIcon(
-                  hors ? COULEUR_HORS_ZONE : COULEUR_COUVERT,
-                  null, "", label.main, label.secondary, 9, 200, "dot", avecCapture, echelleTexte
-                )}
+                zIndexOffset={50}
+                icon={
+                  alimenteEtabProche
+                    ? createDotMapIcon(couleurPoint, 10, avecCapture, echelleTexte)
+                    : createLabeledMapIcon(
+                        couleurPoint,
+                        null, "", label.main, label.secondary, 9, 200, "dot", avecCapture, echelleTexte
+                      )
+                }
               >
                 <Popup>
                   <PopupTable
@@ -1101,57 +1139,6 @@ export default function DemandeLocalisationMap({
           </div>
         )}
 
-        {!avecCapture && (
-          <div className="absolute right-3 top-3 z-[1000] w-[230px] rounded-xl border border-border bg-card/95 backdrop-blur-sm shadow-lg">
-            <button
-              type="button"
-              onClick={() => setPanneauOuvert(!panneauOuvert)}
-              aria-expanded={panneauOuvert}
-              className="flex w-full items-center justify-between gap-2 px-3 py-3 text-left"
-            >
-              <span className="flex items-center gap-2 text-sm font-semibold leading-tight text-foreground">
-                <Layers className="h-4 w-4 shrink-0 text-primary" />
-                Choix de carte et délimitations
-              </span>
-              <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-200 ${panneauOuvert ? "rotate-180" : ""}`} />
-            </button>
-
-            {panneauOuvert && (
-              <div className="border-t border-border px-3 py-2.5 space-y-2.5">
-                <div className="space-y-1.5" role="radiogroup" aria-label="Fond de carte">
-                  {FONDS_CARTE.map((f) => (
-                    <label key={f.key} className="flex cursor-pointer items-center gap-2 text-xs text-foreground">
-                      <input
-                        type="radio"
-                        name="fond-carte-demande"
-                        checked={fondKey === f.key}
-                        onChange={() => setFondKey(f.key)}
-                        className="h-3.5 w-3.5 accent-[#2f4a8a]"
-                      />
-                      {f.label}
-                    </label>
-                  ))}
-                </div>
-
-                <div className="border-t border-border pt-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setAfficherAnalyseSpatiale(!afficherAnalyseSpatiale)}
-                    className={`flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
-                      afficherAnalyseSpatiale
-                        ? "bg-[#2f4a8a] text-white hover:bg-[#1e3a8a]"
-                        : "bg-card text-foreground hover:bg-muted/50 border border-border"
-                    }`}
-                  >
-                    {afficherAnalyseSpatiale ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    {afficherAnalyseSpatiale ? "Masquer l'analyse spatiale" : "Afficher l'analyse spatiale"}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
         <div
           className="absolute left-3 bottom-3 z-[1000] bg-card/95 backdrop-blur-sm rounded-xl shadow-lg border border-border min-w-[220px] max-w-[280px] pointer-events-none"
           style={{ ...(avecCapture ? { transform: `scale(${echelleTexte})`, transformOrigin: "bottom left" } : {}) }}
@@ -1175,8 +1162,12 @@ export default function DemandeLocalisationMap({
             {afficherAnalyseSpatiale && afficherAnneauxVoisins && (
               <div className="flex items-center gap-2 border-t border-border pt-1.5"><span className="inline-block w-3 h-3 rounded-full border border-dashed shrink-0" style={{ borderColor: COULEUR_RAYON }} /> Rayon réglementaire ({rayonLabel})</div>
             )}
-            {afficherAnalyseSpatiale && afficherLignes && lignesAffichees.length > 0 && (
-              <div className="flex items-center gap-2"><span className="inline-block w-3 h-1 shrink-0" style={{ background: COULEUR_LIGNE_INTERSECTION }} /> {voronoi ? `Frontières de Voronoi (${lignesAffichees.length})` : `Ligne d'intersection (${lignesAffichees.length})`}</div>
+
+            {afficherAnalyseSpatiale && afficherLignes && (voronoi || lignesIntersection.length > 0) && (
+              <div className="flex items-center gap-2">
+                <span className="inline-block w-3 h-3 border border-black shrink-0" style={{ background: voronoi ? COULEUR_ZONE_VORONOI : "transparent" }} />
+                {voronoi ? "Zone d'influence (Voronoi)" : "Ligne d'intersection"}
+              </div>
             )}
 
             {contourCommune && <div className="flex items-center gap-2 border-t border-border pt-1.5"><span className="inline-block h-3 w-4 shrink-0 border-2 bg-transparent" style={{ borderColor: STYLE_COMMUNE.color }} /> Limite de la commune</div>}

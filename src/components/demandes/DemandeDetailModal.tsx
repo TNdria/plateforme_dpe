@@ -23,7 +23,7 @@ import {
   getAccessibiliteSite, getDistancePlusProche, premierNonVide,
   getSousTypeKey, getLibelleTypeDemande, mapNiveau, getLocalisationValue,
   getLatitude, getLongitude, normaliserEvolutionPourAffichage,
-  getVillageNonEligible, getZoneProposee,
+  getVillageNonEligible, getZoneProposee, filtrerAireRecrutementVoronoi,
 } from "@/utils/demandeHelpers";
 
 import {
@@ -41,87 +41,6 @@ import BoutonProjetDecision from "./BoutonProjetDecision"; // ✅ IMPORT AJOUTÉ
 const NAVY = "bg-[#2f4a8a]";
 const CARTE = "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm rounded-xl";
 const LABEL_SECTION = "text-[11px] font-semibold tracking-wider uppercase text-muted-foreground";
-
-const SEUIL_SATURATION_ELEVES = 2000;
-
-const _estPriveEtab = (e) => {
-  if (!e) return false;
-  const statut = String(e.statut_juridique ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if (statut === "prive") return true;
-  if (statut === "public") return false;
-  const secteur = e.secteur ?? e.secteur_code;
-  if (secteur !== null && secteur !== undefined && String(secteur).trim() !== "") {
-    const s = String(secteur).trim().toLowerCase();
-    if (s !== "0" && s !== "0.0" && s !== "public") return true;
-  }
-  return false;
-};
-
-const _estSatureEtab = (e) => {
-  if (!e) return false;
-  const eff = Number(e.effectif ?? e.effectif_total ?? e.nombre_eleves ?? 0);
-  return Number.isFinite(eff) && eff >= SEUIL_SATURATION_ELEVES;
-};
-
-const _haversineKm = (lat1, lng1, lat2, lng2) => {
-  const R = 6371;
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
-};
-
-const _toNumber = (v) => {
-  if (v === null || v === undefined || v === "") return null;
-  const n = Number(String(v).replace(/\s/g, "").replace(",", "."));
-  return Number.isFinite(n) ? n : null;
-};
-
-const _filtrerAireVoronoiFront = (aire, proches, futurePos, estNouvelleCreation) => {
-  if (!estNouvelleCreation || !Array.isArray(aire) || !aire.length) return aire;
-  if (!futurePos) return aire;
-
-  const concurrents = (Array.isArray(proches) ? proches : [])
-    .filter((p) => !_estPriveEtab(p) && !_estSatureEtab(p))
-    .map((p) => {
-      const lat = _toNumber(p.latitude ?? p.lat);
-      const lng = _toNumber(p.longitude ?? p.lng ?? p.lon);
-      return lat !== null && lng !== null ? { lat, lng } : null;
-    })
-    .filter(Boolean);
-
-  if (!concurrents.length) return aire;
-
-  return aire.filter((v) => {
-    const latV = _toNumber(v.latitude ?? v.lat);
-    const lngV = _toNumber(v.longitude ?? v.lng ?? v.lon);
-    const dFutur = _toNumber(v.distance_future ?? v.distance_km ?? v.distance);
-    if (latV === null || lngV === null || dFutur === null) return false;
-    const dConc = Math.min(...concurrents.map((c) => _haversineKm(latV, lngV, c.lat, c.lng)));
-    return dFutur <= dConc;
-  });
-};
-
-const _extrairePositionFuture = (demande) => {
-  let lat = _toNumber(demande?.latitude);
-  let lng = _toNumber(demande?.longitude);
-  if (lat !== null && lng !== null) return [lat, lng];
-
-  const loc = demande?.localisation_detail || demande?.localisation || {};
-  lat = _toNumber(loc.latitude ?? loc.lat);
-  lng = _toNumber(loc.longitude ?? loc.lng ?? loc.lon);
-  if (lat !== null && lng !== null) return [lat, lng];
-
-  const village = demande?.village_implantation_detail || demande?.village_detail;
-  if (village) {
-    lat = _toNumber(village.latitude ?? village.lat);
-    lng = _toNumber(village.longitude ?? village.lng ?? village.lon);
-    if (lat !== null && lng !== null) return [lat, lng];
-  }
-
-  return null;
-};
 
 function _coordonnees(obj) {
   if (!obj) return null;
@@ -291,7 +210,7 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
   if (!ouvert) return null;
 
   const niveauKey = niveauToKey(demande?.niveau_etab || demande?.niveau);
-  const typeDemandeNormalise = String(demande?.type_demande || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const typeDemandeNormalise = String(demande?.type_demande || demande?.type_demande_label || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
   const estNouvelleCreation = typeDemandeNormalise === "nouvelle creation" || typeDemandeNormalise === "nouvelle_creation" || typeDemandeNormalise === "creation";
   const estRegularisation = typeDemandeNormalise.includes("regularisation");
@@ -319,13 +238,12 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
   const aireRecrutement = getAireRecrutementAnalyse(demande);
   const aireSansCoord = demande?.aire_recrutement_sans_coord || [];
 
-  const aireRecrutementAffichee = (() => {
-    if (!estNouvelleCreation || estRegularisation) return aireRecrutement;
-    const futurePos = _extrairePositionFuture(demande);
-    if (!futurePos) return aireRecrutement;
-    const proches = Array.isArray(etablissementsProches) && etablissementsProches.length > 0 ? etablissementsProches : getEtablissementsProchesAnalyse(demande);
-    return _filtrerAireVoronoiFront(aireRecrutement, proches, futurePos, true);
-  })();
+  // ✅ Filtrage Voronoï appliqué aux nouvelles créations ET aux régularisations
+  const aireRecrutementAffichee = filtrerAireRecrutementVoronoi(
+    demande,
+    aireRecrutement,
+    etablissementsProches
+  );
 
   const colonnesAire = getColonnesAireParNiveau(niveauKey);
   const colonnesEnseignant = getColonnesEnseignantParNiveau(niveauKey);

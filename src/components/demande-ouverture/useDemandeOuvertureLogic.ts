@@ -16,11 +16,19 @@ import {
 } from "@/constants/demandeOuvertureConfig";
 
 import {
-  niveauToKey, construireAireListe, fusionnerLocalisation, 
-  deriveStatutJuridique, lireLatrines, lignesPersonnelDepuis, 
+  niveauToKey, construireAireListe, fusionnerLocalisation,
+  deriveStatutJuridique, lireLatrines, lignesPersonnelDepuis,
   construirePersonnelDetail, formatDateForInput, validerEtape,
 } from "@/utils/demandeOuvertureHelpers";
 
+// ✅ NOUVEAU : vérification de la fiche technique par rapport au modèle
+import {
+  verifierFicheTechnique, modeleDepuisNiveau, MESSAGE_FICHE_NON_CONFORME,
+} from "@/utils/ficheTechniqueValidator";
+
+// ✅ Une zone / un village éligible n'est proposé que s'il se trouve
+//    à MOINS de 200 m du village sélectionné (non éligible).
+//    Applicable uniquement pour les niveaux Préscolaire et Primaire.
 const RAYON_PROPOSITION_ELIGIBLE_M = 200;
 
 function distanceEnMetres(alt) {
@@ -36,6 +44,7 @@ function filtrerAlternativesProches(alternatives) {
   const liste = Array.isArray(alternatives) ? alternatives : [];
   return liste.filter((alt) => {
     const d = distanceEnMetres(alt);
+    // distance inconnue : on ne peut pas l'exclure ; distance connue : doit être <= 200 m
     return d === null || d <= RAYON_PROPOSITION_ELIGIBLE_M;
   });
 }
@@ -100,6 +109,7 @@ export function useDemandeOuvertureLogic() {
 
   const MESSAGE_NON_CONNECTE = "Vous devez être connecté pour accéder à cette page.";
 
+  // États formulaire
   const [form, setForm] = useState(empty);
   const [nouvelleCreation, setNouvelleCreation] = useState(emptyNouvelleCreation);
   const [regularisation, setRegularisation] = useState(emptyRegularisation);
@@ -127,12 +137,17 @@ export function useDemandeOuvertureLogic() {
   const [etablissementsTrouves, setEtablissementsTrouves] = useState([]);
   const [etablissementSelectionne, setEtablissementSelectionne] = useState(null);
 
+  // Éligibilité
   const [eligibiliteVillageErreur, setEligibiliteVillageErreur] = useState("");
   const [villagesAlternatifsProposes, setVillagesAlternatifsProposes] = useState([]);
   const [eligibiliteStatut, setEligibiliteStatut] = useState("idle");
   const [codeVillageSelectionne, setCodeVillageSelectionne] = useState("");
   const [zoneProposeeSelectionnee, setZoneProposeeSelectionnee] = useState(null);
 
+  // ✅ NOUVEAU : état de la notification SMS (village non éligible, aucune zone < 200 m)
+  const [smsNotification, setSmsNotification] = useState({ statut: "idle", message: "" });
+
+  // Modal sécurité
   const [modalSecuriteOuvert, setModalSecuriteOuvert] = useState(false);
   const [modalSecuriteMessage, setModalSecuriteMessage] = useState("");
   const [codeEtabInvalide, setCodeEtabInvalide] = useState("");
@@ -140,6 +155,7 @@ export function useDemandeOuvertureLogic() {
   const [nomDren, setNomDren] = useState("");
   const [nomCisco, setNomCisco] = useState("");
 
+  // Réfs AbortController
   const rechercheAbortRef = useRef(null);
   const proxAbortRef = useRef(null);
   const villagesAbortRef = useRef(null);
@@ -152,9 +168,15 @@ export function useDemandeOuvertureLogic() {
   const typeDemandePrecedentRef = useRef(form.type_demande);
   const eligibiliteRequestRef = useRef(0);
 
+  // ✅ NOUVEAU : évite qu'une ancienne vérification de fiche technique écrase une plus récente
+  const verifTokenRef = useRef({});
+  // ✅ NOUVEAU : anti-doublon d'envoi SMS côté front
+  const derniereNotifSmsRef = useRef("");
+
   const niveauKey = niveauToKey(form.niveau_etab);
   const cfg = NIVEAU_CONFIG[niveauKey];
 
+  // Clés de dépendance
   const optionsKey = `${locSelection.dren || ""}|${locSelection.cisco || ""}|${locSelection.zap || ""}|${locSelection.commune || ""}`;
   const villagesKey = `${locSelection.fokontany || ""}|${niveauKey}`;
   const locCompleteKey = [
@@ -186,6 +208,9 @@ export function useDemandeOuvertureLogic() {
     setVillagesAlternatifsProposes([]);
   }, [estConnecte]);
 
+  // ============================================================
+  // RÔLES
+  // ============================================================
   const isAdminBase = !!user?.is_superuser || !!user?.is_staff;
   const hasCisco = codeValide(user?.cisco);
   const hasDren = codeValide(user?.dren);
@@ -237,9 +262,15 @@ export function useDemandeOuvertureLogic() {
     setVillagesAlternatifsProposes([]);
     setEligibiliteStatut("idle");
     setZoneProposeeSelectionnee(null);
+    // ✅ NOUVEAU : on efface aussi l'état SMS
+    setSmsNotification({ statut: "idle", message: "" });
+    derniereNotifSmsRef.current = "";
     if (eligibiliteAbortRef.current) eligibiliteAbortRef.current.abort();
   };
 
+  // ============================================================
+  // EFFET 1 — PROXIMITÉ
+  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (form.type_demande !== "Nouvelle création") return;
@@ -337,6 +368,9 @@ export function useDemandeOuvertureLogic() {
     estConnecte,
   ]);
 
+  // ============================================================
+  // EFFET 2 — NOMS DREN/CISCO
+  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (isAdmin) return;
@@ -477,6 +511,9 @@ export function useDemandeOuvertureLogic() {
     return () => { actif = false; };
   }, [user, isAdmin, isCISCO, isDREN, estConnecte]);
 
+  // ============================================================
+  // VÉRIFICATION APPARTENANCE
+  // ============================================================
   const verifierAppartenanceCisco = (etab, niveauCible = null) => {
     if (!estConnecte) return { valide: false, message: MESSAGE_NON_CONNECTE };
     if (isAdmin) return { valide: true };
@@ -524,6 +561,9 @@ export function useDemandeOuvertureLogic() {
     return [];
   };
 
+  // ============================================================
+  // RESET AU CHANGEMENT DE TYPE
+  // ============================================================
   useEffect(() => {
     if (typeDemandePrecedentRef.current === form.type_demande) return;
     typeDemandePrecedentRef.current = form.type_demande;
@@ -535,7 +575,8 @@ export function useDemandeOuvertureLogic() {
     setPersonnelDetail([]);
     setRessources(emptyRessources);
     setValidationErrors({});
-    setPieces(piecesInitiales.map((p) => ({ ...p, fichier: null })));
+    setPieces(piecesInitiales.map((p) => ({ ...p, fichier: null, verification: null })));
+    verifTokenRef.current = {};
 
     setLocalisationDetail(emptyLocalisationDetail);
     setInfoComplementaire(emptyInfoComplementaire);
@@ -547,6 +588,8 @@ export function useDemandeOuvertureLogic() {
     setEligibiliteStatut("idle");
     setCodeVillageSelectionne("");
     setZoneProposeeSelectionnee(null);
+    setSmsNotification({ statut: "idle", message: "" });
+    derniereNotifSmsRef.current = "";
 
     setVillagesFokontany([]);
     setVillagesFokontanyLoading(false);
@@ -578,6 +621,9 @@ export function useDemandeOuvertureLogic() {
     setCurrentStep(0);
   }, [form.type_demande, isAdmin, isCISCO, isDREN, nomDren, nomCisco, user]);
 
+  // ============================================================
+  // EFFET 3 — OPTIONS DE LOCALISATION
+  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (form.type_demande !== "Nouvelle création") return;
@@ -634,6 +680,9 @@ export function useDemandeOuvertureLogic() {
     return () => controller.abort();
   }, [optionsKey, form.type_demande, estConnecte]);
 
+  // ============================================================
+  // EFFET 4 — VILLAGES
+  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (form.type_demande !== "Nouvelle création") return;
@@ -674,6 +723,9 @@ export function useDemandeOuvertureLogic() {
     };
   }, [villagesKey, form.type_demande, estConnecte]);
 
+  // ============================================================
+  // EFFET 5 — RECHERCHE ÉTABLISSEMENT
+  // ============================================================
   useEffect(() => {
     if (!estConnecte) return;
     if (form.type_demande !== "Régularisation") {
@@ -769,6 +821,7 @@ export function useDemandeOuvertureLogic() {
     };
   }, [form.type_demande, form.nom_etab, form.code_etab, estConnecte]);
 
+  // Reset sur changement niveau
   useEffect(() => {
     if (ignorerResetNiveauRef.current) { ignorerResetNiveauRef.current = false; return; }
     setChampsZapValeurs({});
@@ -784,8 +837,13 @@ export function useDemandeOuvertureLogic() {
     setEligibiliteStatut("idle");
     setCodeVillageSelectionne("");
     setZoneProposeeSelectionnee(null);
+    setSmsNotification({ statut: "idle", message: "" });
+    derniereNotifSmsRef.current = "";
   }, [niveauKey]);
 
+  // ============================================================
+  // STEPS
+  // ============================================================
   const steps = useMemo(() => {
     const s = [
       { id: "general", label: "Informations générales" },
@@ -822,41 +880,125 @@ export function useDemandeOuvertureLogic() {
   const changeInfoComplementaire = (key, value) => { if (!estConnecte) return; setInfoComplementaire((f) => ({ ...f, [key]: value })); clearFieldError(key); };
   const changeChampZap = (key, value) => { if (!estConnecte) return; setChampsZapValeurs((f) => ({ ...f, [key]: value })); clearFieldError(key); };
   const changeEnseignants = (newRows) => { if (!estConnecte) return; setRessources((r) => ({ ...r, enseignants: newRows })); clearFieldError("enseignants"); };
-  
-  const changePiece = (index, file) => {
+
+  // ============================================================
+  // PIÈCES JOINTES (fiche technique vérifiée par rapport au modèle)
+  // ============================================================
+  const poserErreurPiece = (index, message) => {
+    setValidationErrors((prev) => {
+      const stepId = "pieces";
+      const autres = (prev[stepId] || []).filter((e) => e.field !== `piece.${index}`);
+      const liste = message ? [...autres, { field: `piece.${index}`, message }] : autres;
+      const next = { ...prev };
+      if (liste.length === 0) delete next[stepId];
+      else next[stepId] = liste;
+      return next;
+    });
+  };
+
+  const changePiece = async (index, file) => {
     if (!estConnecte) return;
 
+    const token = (verifTokenRef.current[index] = (verifTokenRef.current[index] || 0) + 1);
+
     if (!file) {
-      setPieces((liste) => liste.map((p, i) => (i === index ? { ...p, fichier: null } : p)));
-      clearFieldError(`piece.${index}`);
+      setPieces((liste) =>
+        liste.map((p, i) => (i === index ? { ...p, fichier: null, verification: null } : p))
+      );
+      poserErreurPiece(index, null);
       return;
     }
 
     const piece = pieces[index];
     const nomEtab = form.nom_etab || "etablissement";
-    
-    setPieces((liste) => liste.map((p, i) => (i === index ? { ...p, fichier: file } : p)));
+    const estFiche = piece.code === "fiche_technique";
 
-    if (!estFichierValide(piece.code, nomEtab, file)) {
-      setValidationErrors((prev) => {
-        const stepId = "pieces";
-        const existing = prev[stepId] || [];
-        return {
-          ...prev,
-          [stepId]: [
-            ...existing.filter((e) => e.field !== `piece.${index}`),
-            {
-              field: `piece.${index}`,
-              message: `Renommer votre fichier en : "${piece.code}_${nomEtab}".`,
-            },
-          ],
-        };
+    const erreurNom = estFichierValide(piece.code, nomEtab, file)
+      ? ""
+      : `Renommer votre fichier en : "${piece.code}_${nomEtab}".`;
+
+    setPieces((liste) =>
+      liste.map((p, i) =>
+        i === index
+          ? { ...p, fichier: file, verification: estFiche ? { statut: "checking" } : null }
+          : p
+      )
+    );
+    // Pour la fiche technique, on attend le résultat de la vérification avant d'afficher une erreur
+    poserErreurPiece(index, estFiche ? "" : erreurNom);
+
+    if (!estFiche) return;
+
+    // ✅ Vérification de la structure par rapport au modèle
+    const resultat = await verifierFicheTechnique(file, niveauKey);
+    if (verifTokenRef.current[index] !== token) return; // fichier remplacé entre-temps
+
+    setPieces((liste) =>
+      liste.map((p, i) => (i === index ? { ...p, verification: resultat } : p))
+    );
+    // ✅ Un seul message : le modèle n'est pas respecté (sinon, éventuel message de nom de fichier)
+    poserErreurPiece(index, resultat.conforme ? erreurNom : resultat.message);
+  };
+
+  // ============================================================
+  // ✅ NOTIFICATION SMS (village non éligible, aucune zone < 200 m)
+  // ============================================================
+  const notifierDemandeurNonEligible = async ({ nomVillage, codeVillage, codeCisco, commune }) => {
+    const telephone = String(form.telephone_demandeur || "").trim();
+    if (!telephone) {
+      setSmsNotification({
+        statut: "error",
+        message: "Aucun numéro de téléphone renseigné : impossible d'informer le demandeur par SMS.",
       });
-    } else {
-      clearFieldError(`piece.${index}`);
+      return;
+    }
+
+    // anti-doublon côté front (le serveur déduplique aussi)
+    const cle = `${telephone}|${nomVillage}|${commune || ""}|${niveauKey}`;
+    if (derniereNotifSmsRef.current === cle) return;
+    derniereNotifSmsRef.current = cle;
+
+    setSmsNotification({ statut: "sending", message: "Envoi du SMS au demandeur…" });
+    try {
+      const rep = await api.post("/ouverture/referentiel/villages/notifier-non-eligible/", {
+        telephone,
+        nom_village: nomVillage,
+        code_village: codeVillage ?? "",
+        code_cisco: codeCisco ?? "",
+        commune: commune ?? "",
+        niveau: niveauKey,
+      });
+      const data = rep?.data ?? rep;
+      if (data?.envoye) {
+        setSmsNotification({
+          statut: "sent",
+          message: `Un SMS a été envoyé au ${data.telephone || telephone} pour informer le demandeur.`,
+        });
+      } else if (data?.raison === "deja_envoye") {
+        setSmsNotification({
+          statut: "sent",
+          message: `Le demandeur (${data.telephone || telephone}) a déjà été informé par SMS.`,
+        });
+      } else if (data?.raison === "telephone_invalide") {
+        setSmsNotification({
+          statut: "error",
+          message: "Numéro de téléphone invalide : le SMS n'a pas pu être envoyé.",
+        });
+      } else if (data?.raison === "notification_non_requise") {
+        setSmsNotification({ statut: "idle", message: "" });
+      } else {
+        setSmsNotification({ statut: "error", message: "Le SMS n'a pas pu être envoyé." });
+      }
+    } catch (e) {
+      derniereNotifSmsRef.current = "";
+      console.warn("Notification SMS échouée", e);
+      setSmsNotification({ statut: "error", message: "Le SMS n'a pas pu être envoyé." });
     }
   };
 
+  // ============================================================
+  // ÉLIGIBILITÉ VILLAGE
+  // ============================================================
   const verifierVillageSelectionne = (nomVillage, codeCisco, codeVillage, commune) => {
     if (!estConnecte) {
       setEligibiliteStatut("non_eligible");
@@ -897,6 +1039,8 @@ export function useDemandeOuvertureLogic() {
 
         if (data?.eligible === false) {
           const alternativesBrutes = Array.isArray(data.alternatives) ? data.alternatives : [];
+
+          // ✅ Filtre à 200 m du village sélectionné (uniquement préscolaire/primaire)
           const alternativesProches = filtrerAlternativesProches(alternativesBrutes);
 
           let message;
@@ -909,6 +1053,7 @@ export function useDemandeOuvertureLogic() {
               data.detail || `Le village « ${nomVillage} » n'est pas éligible pour une nouvelle création.`;
             detailBrut = String(detailBrut);
 
+            // Remplacement ciblé de "dans la commune « ... »" par "près du village « ... »"
             const communePattern = /dans\s+la\s+commune\s*(«[^»]*»|"[^"]*"|[^\s.,;]+)/gi;
             if (communePattern.test(detailBrut)) {
               detailBrut = detailBrut.replace(
@@ -917,6 +1062,7 @@ export function useDemandeOuvertureLogic() {
               );
             }
 
+            // Normalisation des rayons (2 km / 800 m -> 200 m)
             message = detailBrut
               .replace(/\b2\s?km\b/gi, `${RAYON_PROPOSITION_ELIGIBLE_M} m`)
               .replace(/\b800\s?m\b/gi, `${RAYON_PROPOSITION_ELIGIBLE_M} m`);
@@ -925,10 +1071,18 @@ export function useDemandeOuvertureLogic() {
           setEligibiliteStatut("non_eligible");
           setEligibiliteVillageErreur(message);
           setVillagesAlternatifsProposes(alternativesProches);
+
+          // ✅ Aucun village/zone éligible à moins de 200 m => SMS au demandeur
+          if (alternativesProches.length === 0) {
+            notifierDemandeurNonEligible({ nomVillage, codeVillage, codeCisco, commune });
+          } else {
+            setSmsNotification({ statut: "idle", message: "" });
+          }
         } else {
           setEligibiliteStatut("eligible");
           setEligibiliteVillageErreur("");
           setVillagesAlternatifsProposes([]);
+          setSmsNotification({ statut: "idle", message: "" });
         }
       })
       .catch((e) => {
@@ -1264,19 +1418,19 @@ export function useDemandeOuvertureLogic() {
     if (!estConnecte) {
       return [{ field: "auth", message: MESSAGE_NON_CONNECTE }];
     }
-    
+
     const emailVide = !String(form.email_demandeur || "").trim();
     const errors = (validerEtape(stepId, {
       form, localisationDetail, locSelection, nouvelleCreation,
       regularisation, ressources, pieces, cfg, villageLoading,
     }) || []).filter((e) => !(emailVide && e?.field === "email_demandeur"));
 
-    // ✅ CORRECTION : Rendre la date d'ouverture facultative pour la Régularisation
+    // ✅ Date d'ouverture facultative pour la Régularisation
     if (stepId === "regularisation" && form.type_demande === "Régularisation") {
       const erreursSansDate = errors.filter((e) => e.field !== "date_ouverture");
       if (erreursSansDate.length !== errors.length) {
-         errors.length = 0;
-         errors.push(...erreursSansDate);
+        errors.length = 0;
+        errors.push(...erreursSansDate);
       }
     }
 
@@ -1296,15 +1450,27 @@ export function useDemandeOuvertureLogic() {
 
     if (stepId === "pieces") {
       pieces.forEach((piece, index) => {
-        if (piece.fichier) {
-          const nomEtab = form.nom_etab || "etablissement";
-          if (!estFichierValide(piece.code, nomEtab, piece.fichier)) {
-            errors.push({
-              field: `piece.${index}`,
-              message: `Renommer votre fichier en : "${piece.code}_${nomEtab}".`,
-            });
+        if (!piece.fichier) return;
+        const nomEtab = form.nom_etab || "etablissement";
+        let message = "";
+
+        if (piece.code === "fiche_technique") {
+          // ✅ Fiche technique : un seul message simple si le modèle n'est pas respecté
+          const v = piece.verification;
+          if (!v || v.statut === "checking") {
+            message = "Vérification de la fiche technique en cours…";
+          } else if (!v.conforme) {
+            message = v.message;
+          } else if (v.modele !== modeleDepuisNiveau(niveauKey)) {
+            message = MESSAGE_FICHE_NON_CONFORME;
           }
         }
+
+        if (!message && !estFichierValide(piece.code, nomEtab, piece.fichier)) {
+          message = `Renommer votre fichier en : "${piece.code}_${nomEtab}".`;
+        }
+
+        if (message) errors.push({ field: `piece.${index}`, message });
       });
     }
 
@@ -1437,12 +1603,12 @@ export function useDemandeOuvertureLogic() {
             const formData = new FormData();
             formData.append("demande", demandeId);
             formData.append("nom_piece", piece.nom);
-            // ✅ ICI ON RENOMME LE FICHIER AVANT ENVOI
-            const extension = piece.fichier.name.split('.').pop();
+            // Renommage du fichier avant envoi
+            const extension = piece.fichier.name.split(".").pop();
             const nomNettoye = nettoyerChaine(`${piece.code}_${form.nom_etab || "etablissement"}`);
             const nouveauNom = `${nomNettoye}.${extension}`;
             const fichierRenomme = new File([piece.fichier], nouveauNom, { type: piece.fichier.type });
-            
+
             formData.append("fichier", fichierRenomme);
             formData.append("fourni", true);
             await pieceFournieService.create(formData);
@@ -1454,10 +1620,12 @@ export function useDemandeOuvertureLogic() {
 
       derniereSelectionRef.current = "";
       ignorerResetNiveauRef.current = false;
+      verifTokenRef.current = {};
+      derniereNotifSmsRef.current = "";
       setForm(empty);
       setNouvelleCreation(emptyNouvelleCreation);
       setRegularisation(emptyRegularisation);
-      setPieces(piecesInitiales.map((piece) => ({ ...piece, fichier: null })));
+      setPieces(piecesInitiales.map((piece) => ({ ...piece, fichier: null, verification: null })));
       setLocalisationDetail(emptyLocalisationDetail);
       setVillageLoading(false);
       setInfoComplementaire(emptyInfoComplementaire);
@@ -1482,6 +1650,7 @@ export function useDemandeOuvertureLogic() {
       setEligibiliteStatut("idle");
       setCodeVillageSelectionne("");
       setZoneProposeeSelectionnee(null);
+      setSmsNotification({ statut: "idle", message: "" });
     } catch (e) {
       console.error(e);
       const msg = e?.message || "Erreur lors de la création.";
@@ -1532,6 +1701,7 @@ export function useDemandeOuvertureLogic() {
     eligibiliteStatut,
     codeVillageSelectionne,
     zoneProposeeSelectionnee,
+    smsNotification,
     change, changeNouvelleCreation, changeInfoComplementaire, changeChampZap,
     changeEnseignants, changePiece, changeLocalisationDetail, changeLocSelection,
     choisirVillageAlternatif,
