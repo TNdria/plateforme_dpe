@@ -2060,10 +2060,10 @@ const Besoins = () => {
     const statusCols: any[] =
       activeCat.id === "enseignants"
         ? [
-            numCol("FONCTIONNAIRE", "Fonctionnaires", 130),
-            numCol("ENS_CONTRACTUELS", "Contractuels", 130),
-            numCol("FRAM_SUB", "FRAM subventionné", 150),
-            numCol("FRAM_NON_SUB", "FRAM non subventionné", 180),
+            numCol("ENS_FONCTIONNAIRES", "Fonctionnaires", 180),
+            numCol("ENS_CONTRACTUELS", "Contractuels", 200),
+            numCol("FRAM_SUB", "FRAM subventionné", 180),
+            numCol("FRAM_NON_SUB", "FRAM non subventionné", 210),
           ]
         : [];
 
