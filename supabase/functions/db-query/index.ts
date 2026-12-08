@@ -1122,7 +1122,11 @@ serve(async (req: Request) => {
 
       // ============ ZAP count ============
       case "getZapCount": {
-        result = await client.queryObject(`SELECT COUNT(*) AS total FROM v_zap WHERE "CODE_ZAP" > 0`);
+        // v_zap contient une ligne par couple ZAP/commune : compter les codes
+        // distincts pour ne pas gonfler le nombre de ZAP de la page d'accueil.
+        result = await client.queryObject(
+          `SELECT COUNT(DISTINCT "CODE_ZAP") AS total FROM v_zap WHERE "CODE_ZAP" > 0`,
+        );
         break;
       }
 
@@ -2653,7 +2657,12 @@ async function executeStatsEtablissements(client: Client, codeDren: number, code
     SUM(CASE WHEN a1."EXISTE_PRESCO"=1 AND a1."ANNEE_SCOLAIRE" = ${y} THEN 1 ELSE 0 END) AS "N0_${y}",
     SUM(CASE WHEN a1."EXISTE_PRIMAIRE"=1 AND a1."ANNEE_SCOLAIRE" = ${y} THEN 1 ELSE 0 END) AS "N1_${y}",
     SUM(CASE WHEN a1."EXISTE_COLLEGE"=1 AND a1."ANNEE_SCOLAIRE" = ${y} THEN 1 ELSE 0 END) AS "N2_${y}",
-    SUM(CASE WHEN a1."EXISTE_LYCEE"=1 AND a1."ANNEE_SCOLAIRE" = ${y} THEN 1 ELSE 0 END) AS "N3_${y}"`
+    SUM(CASE WHEN a1."EXISTE_LYCEE"=1 AND a1."ANNEE_SCOLAIRE" = ${y} THEN 1 ELSE 0 END) AS "N3_${y}",
+    -- Un établissement peut porter plusieurs niveaux : compter les codes distincts
+    -- pour obtenir le vrai nombre d'établissements, sans double comptage.
+    COUNT(DISTINCT CASE WHEN a1."ANNEE_SCOLAIRE" = ${y}
+      AND (a1."EXISTE_PRIMAIRE"=1 OR a1."EXISTE_COLLEGE"=1 OR a1."EXISTE_LYCEE"=1)
+      THEN a1."CODE_ETAB" END) AS "ETABTOTAL_${y}"`
   ).join(',');
 
   const query = `
@@ -2755,7 +2764,7 @@ async function executeStatsEnseignants(client: Client, codeDren: number, codeCis
 
   const query = `
     SELECT ${selectPrefix} ${yearCols}
-    FROM fpe_p1 p1 WHERE p1."SECTEUR" ${sect} ${whereClause} ${groupBy}
+    FROM fpe_p1 p1 WHERE p1."SECTEUR" ${sect} AND ${si('p1."EN_SALLE"')} = 1 ${whereClause} ${groupBy}
   `;
   return await client.queryObject(query);
 }

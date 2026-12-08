@@ -54,7 +54,7 @@ interface Props {
 }
 
 export function IndicateursDetailles({ abandon, retention, redoublement, cepe }: Props) {
-  const niveaux = ['CP1', 'CP2', 'CE', 'CM1', 'CM2'];
+  const niveaux = ['T1', 'T2', 'T3', 'T4', 'T5'];
 
   return (
     <div>
@@ -70,10 +70,10 @@ export function IndicateursDetailles({ abandon, retention, redoublement, cepe }:
                   <tr><th style={th} colSpan={2}>Taux d'abandon par transition</th></tr>
                 </thead>
                 <tbody>
-                  <tr><td style={tdL}>CP1 → CP2</td><td style={{ ...td, background: colorFor(abandon.txAbdcp1cp2, 5, 15) }}>{fmt(abandon.txAbdcp1cp2)}</td></tr>
-                  <tr><td style={tdL}>CP2 → CE</td><td style={{ ...td, background: colorFor(abandon.txAbdcp2ce, 5, 15) }}>{fmt(abandon.txAbdcp2ce)}</td></tr>
-                  <tr><td style={tdL}>CE → CM1</td><td style={{ ...td, background: colorFor(abandon.txAbdcecm1, 5, 15) }}>{fmt(abandon.txAbdcecm1)}</td></tr>
-                  <tr><td style={tdL}>CM1 → CM2</td><td style={{ ...td, background: colorFor(abandon.txAbdcm1cm2, 5, 15) }}>{fmt(abandon.txAbdcm1cm2)}</td></tr>
+                  <tr><td style={tdL}>T1 → T2</td><td style={{ ...td, background: colorFor(abandon.txAbdcp1cp2, 5, 15) }}>{fmt(abandon.txAbdcp1cp2)}</td></tr>
+                  <tr><td style={tdL}>T2 → T3</td><td style={{ ...td, background: colorFor(abandon.txAbdcp2ce, 5, 15) }}>{fmt(abandon.txAbdcp2ce)}</td></tr>
+                  <tr><td style={tdL}>T3 → T4</td><td style={{ ...td, background: colorFor(abandon.txAbdcecm1, 5, 15) }}>{fmt(abandon.txAbdcecm1)}</td></tr>
+                  <tr><td style={tdL}>T4 → T5</td><td style={{ ...td, background: colorFor(abandon.txAbdcm1cm2, 5, 15) }}>{fmt(abandon.txAbdcm1cm2)}</td></tr>
                   <tr style={{ fontWeight: 'bold' }}>
                     <td style={{ ...tdL, background: '#eeeeee' }}>Global</td>
                     <td style={{ ...td, background: colorFor(abandon.txAbdGlobal, 5, 15), fontWeight: 'bold' }}>{fmt(abandon.txAbdGlobal)}</td>

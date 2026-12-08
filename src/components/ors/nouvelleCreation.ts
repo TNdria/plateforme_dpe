@@ -83,8 +83,8 @@ export const NC_CONFIG: Record<NcNiveau, NcConfig> = {
     critere: "effectif",
     // La vue de référence des CEG expose eff_t9 (classe terminale du collège).
     effectifKeys: ["eff_t9"],
-    critereLabel: "Effectif 3e cumulé des CEG",
-    valeurUnite: "élèves 3e",
+    critereLabel: "Effectif T9 cumulé des CEG",
+    valeurUnite: "élèves T9",
     uniteCreation: "lycée",
     existantsPrives: true, // lycée : PUBLIC + PRIVÉ
     refsPrives: true,

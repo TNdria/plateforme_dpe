@@ -75,7 +75,7 @@ const menuItems: { section?: string; items: MenuItem[] }[] = [
           { label: "TDB DREN", path: "/tdb-dren" },
           { label: "TDB CISCO", path: "/tdb-cisco" },
           { label: "TDB ZAP", path: "/tdb-zap" },
-          { label: "TDB École", path: "/tdb-ecole" },
+          { label: "TDB Établissement scolaire", path: "/tdb-ecole" },
         ],
       },
     ],

@@ -31,12 +31,12 @@ const GROUPES: Groupe[] = [
       {
         indicateur: 'Taux Brut d’Accès (TBA)',
         formule: 'TBA = (Effectif classe d’entrée − Redoublants classe d’entrée) / Population de l’âge légal × 100',
-        detail: 'Primaire : T1 (CP1) / pop. 6 ans · Collège : T6 (6ème) / pop. 11 ans · Lycée : 2nde / pop. 15 ans',
+        detail: 'Primaire : T1 / pop. 6 ans · Collège : T6 / pop. 11 ans · Lycée : 2nde / pop. 15 ans',
       },
       {
         indicateur: 'Taux de transition',
         formule: 'Transition = (Effectif classe d’entrée N − Redoublants N) / Effectif dernière classe du cycle précédent N−1 × 100',
-        detail: 'Primaire→Collège : (6ème N − redoublants 6ème N) / CM2 N−1 · Collège→Lycée : (2nde N − redoublants 2nde N) / 3ème N−1',
+        detail: 'Primaire→Collège : (T6 N − redoublants T6 N) / T5 N−1 · Collège→Lycée : (2nde N − redoublants 2nde N) / T9 N−1',
       },
       {
         indicateur: 'Salles pour 1000 enfants scolarisables',
@@ -141,7 +141,7 @@ const GROUPES: Groupe[] = [
       {
         indicateur: 'Taux de réussite sur inscrits',
         formule: 'Taux = Admis / Effectif inscrit en classe terminale du cycle × 100',
-        detail: 'CEPE : sur inscrits CM2 (T5) · BEPC : sur inscrits 3ème (T9)',
+        detail: 'CEPE : sur inscrits T5 · BEPC : sur inscrits T9',
       },
       {
         indicateur: 'Scores moyens',

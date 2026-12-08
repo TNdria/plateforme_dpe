@@ -9,6 +9,7 @@ import { printTdb } from '@/utils/printTdb';
 import emojiHappy from '@/assets/emoji-happy.jpg';
 import emojiSad from '@/assets/emoji-sad.jpg';
 import { TDBShell } from '@/components/tdb/TDBShell';
+import { IndicatorFormula, IndicatorFormulaScope } from '@/components/tdb/IndicatorFormula';
 import { TDBImportDialog } from '@/components/tdb/TDBImportDialog';
 import { EfficienceGrid, efficienceScores } from '@/components/tdb/EfficienceGrid';
 import { tdbEntityName } from '@/utils/tdbEfficience';
@@ -16,6 +17,7 @@ import { TDBDiagnosticReport } from '@/components/tdb/TDBDiagnosticReport';
 import { pctSansDiplome } from '@/components/tdb/GoulotBars';
 import { DisparityIcon } from '@/components/score/DisparityIcon';
 import DataActionsBar from '@/components/admin/DataActionsBar';
+import { TDB_LEGEND, TDB_STATUS_COLORS } from '@/utils/tdbColors';
 import {
   ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip,
   Cell, ResponsiveContainer, LabelList, LineChart, Line, Legend,
@@ -29,7 +31,7 @@ const pctVal = (num: any, den: any) => { const n = Number(num), d = Number(den);
 const ratio = (num: any, den: any, dec = 1) => { const n = Number(num), d = Number(den); if (!d || isNaN(n) || isNaN(d)) return '-'; return (n / d).toFixed(dec); };
 const ratioVal = (num: any, den: any) => { const n = Number(num), d = Number(den); if (!d || isNaN(n) || isNaN(d)) return 0; return Number((n / d).toFixed(2)); };
 // Helper: returns manquant style if value is '-'
-const manq = (val: string | number) => val === '-' || val === '' || val === null || val === undefined ? { background: '#7CB5EC' } : {};
+const manq = (val: string | number) => val === '-' || val === '' || val === null || val === undefined ? { background: TDB_STATUS_COLORS.missing } : {};
 
 interface TdbZapData {
   names: { ZAP: string; CISCO: string; DREN: string; CODE_ZAP?: number };
@@ -44,7 +46,7 @@ interface TdbZapData {
 const D = ({ v, style = {} }: { v: any; style?: React.CSSProperties }) => {
   const val = v === null || v === undefined ? '-' : String(v);
   const isMissing = val === '-' || val === '';
-  return <td style={{ padding: '2px 4px', verticalAlign: 'middle', fontSize: '10px', border: '1px solid #555', textAlign: 'right', ...(isMissing ? { background: '#7CB5EC' } : {}), ...style }}>{val}</td>;
+  return <td style={{ padding: '2px 4px', verticalAlign: 'middle', fontSize: '10px', border: '1px solid #555', textAlign: 'right', ...(isMissing ? { background: TDB_STATUS_COLORS.missing } : {}), ...style }}>{val}</td>;
 };
 
 const s = {
@@ -55,9 +57,9 @@ const s = {
   gris: { background: '#bbbbcc', textAlign: 'center' as const, fontWeight: 'bold' as const },
   td: { padding: '2px 4px', verticalAlign: 'middle' as const, fontSize: '10px', border: '1px solid #555' },
   th: { textAlign: 'center' as const, fontWeight: 'bold' as const, fontSize: '10px', padding: '2px 4px', border: '1px solid #555' },
-  mena: { background: 'rgba(255, 0, 0, 0.75)', fontWeight: 700 as const, color: '#fff' },
-  mavo: { background: '#ffff00' },
-  manquant: { background: '#7CB5EC' },
+  mena: { background: TDB_STATUS_COLORS.attention, fontWeight: 700 as const, color: '#fff' },
+  mavo: { background: TDB_STATUS_COLORS.review },
+  manquant: { background: TDB_STATUS_COLORS.missing },
 };
 
 // Emoji images from validation document
@@ -264,9 +266,11 @@ const TDBZap = () => {
             </tbody>
           </table>
           <div style={{ textAlign: 'center', marginTop: '4px', fontSize: '9px', borderTop: '1px solid #ccc', paddingTop: '3px' }}>
-            <span style={{ display: 'inline-block', marginRight: '15px' }}><span style={{ display: 'inline-block', width: '12px', height: '12px', background: '#7CB5EC', verticalAlign: 'middle', marginRight: '3px', border: '1px solid #999' }}></span> Données manquante(s)</span>
-            <span style={{ display: 'inline-block', marginRight: '15px' }}><span style={{ display: 'inline-block', width: '12px', height: '12px', background: '#ffff00', verticalAlign: 'middle', marginRight: '3px', border: '1px solid #999' }}></span> Données à vérifier</span>
-            <span style={{ display: 'inline-block' }}><span style={{ display: 'inline-block', width: '12px', height: '12px', background: 'rgba(255,0,0,0.75)', verticalAlign: 'middle', marginRight: '3px', border: '1px solid #999' }}></span> Attention !</span>
+            {TDB_LEGEND.map((item) => (
+              <span key={item.label} style={{ display: 'inline-block', marginRight: '15px' }}>
+                <span style={{ display: 'inline-block', width: '12px', height: '12px', background: item.color, verticalAlign: 'middle', marginRight: '3px', border: '1px solid #999' }} /> {item.label}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -284,7 +288,7 @@ const TDBZap = () => {
                       <td style={{ width: '50%', verticalAlign: 'top', paddingRight: '2px' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
                           <thead>
-                            <tr style={s.gris}><th colSpan={4} style={s.th}>Taux d'abandon</th></tr>
+                            <tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="abandon">Taux d'abandon</IndicatorFormula></th></tr>
                             <tr>
                               <th style={{ ...s.th, width: '34%' }}>Classes</th>
                               <th style={{ ...s.th, width: '22%', fontSize: '9px' }}>ZAP</th>
@@ -347,7 +351,7 @@ const TDBZap = () => {
                       <td style={{ width: '50%', verticalAlign: 'top', paddingLeft: '2px' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
                           <thead>
-                            <tr style={s.gris}><th colSpan={4} style={s.th}>Pourcentage des redoublants</th></tr>
+                            <tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="redoublement">Pourcentage des redoublants</IndicatorFormula></th></tr>
                             <tr>
                               <th style={{ ...s.th, width: '34%' }}>Classes</th>
                               <th style={{ ...s.th, width: '22%', fontSize: '9px' }}>ZAP</th>
@@ -392,7 +396,7 @@ const TDBZap = () => {
                     <tr>
                       <td style={{ width: '50%', verticalAlign: 'top', paddingRight: '2px' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
-                          <thead><tr style={s.gris}><th colSpan={4} style={s.th}>Taux de rétention</th></tr></thead>
+                          <thead><tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="retention">Taux de rétention</IndicatorFormula></th></tr></thead>
                           <tbody>
                             {(() => {
                               const retG = (lvl: any) => {
@@ -434,7 +438,7 @@ const TDBZap = () => {
 
                       <td style={{ width: '50%', verticalAlign: 'top', paddingLeft: '2px' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
-                          <thead><tr style={s.gris}><th colSpan={4} style={s.th}>Redoublants par genre</th></tr></thead>
+                          <thead><tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="redGenre">Redoublants par genre</IndicatorFormula></th></tr></thead>
                           <tbody>
                             {(() => {
                               const rG = (lvl: any) => pct(lvl.ressources?.red_g, lvl.ressources?.nbr_eleve_g, 1);
@@ -508,7 +512,7 @@ const TDBZap = () => {
                           const zN = noteFmt(z.cepe?.[noteKey], z.cepe), cN = noteFmt(c.cepe?.[noteKey], c.cepe), dN = noteFmt(d.cepe?.[noteKey], d.cepe);
                           return (
                             <tr key={label}>
-                              {isSub ? <td colSpan={2} style={{ ...s.td, paddingLeft: '10px' }}>{label}</td> : <th colSpan={2} style={{ ...s.td, textAlign: 'left', fontWeight: 'bold' }}>{label}</th>}
+                              {isSub ? <td colSpan={2} style={{ ...s.td, paddingLeft: '10px' }}><IndicatorFormula formulaKey="exam">{label}</IndicatorFormula></td> : <th colSpan={2} style={{ ...s.td, textAlign: 'left', fontWeight: 'bold' }}><IndicatorFormula formulaKey="exam">{label}</IndicatorFormula></th>}
                               <td style={{ ...s.td, textAlign: 'center', ...manq(zSm) }}>{zSm}</td>
                               <td style={{ ...s.td, textAlign: 'center', ...manq(zN) }}>{zN}</td>
                               <td style={{ ...s.td, textAlign: 'center', ...manq(cSm) }}>{cSm}</td>
@@ -534,7 +538,7 @@ const TDBZap = () => {
 
                   {/* Pourcentage des admis au CEPE */}
                   <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '4px' }} border={1} cellPadding={1} cellSpacing={0}>
-                    <thead><tr style={s.gris}><th colSpan={4} style={s.th}>Pourcentage des admis au CEPE</th></tr></thead>
+                    <thead><tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="admission">Pourcentage des admis au CEPE</IndicatorFormula></th></tr></thead>
                     <tbody>
                       {(() => {
                         const pctDirect = (lvl: any, key: string, numKey: string, denKey: string) => {
@@ -595,7 +599,7 @@ const TDBZap = () => {
                       ['FRAM non subventionnés', [fmt(z.personnel?.non_sub), fmt(c.personnel?.non_sub), fmt(d.personnel?.non_sub)]],
                       ['Nombre de classes pédagogiques', [fmt(z.sections?.nbr_section), fmt(c.sections?.nbr_section), fmt(d.sections?.nbr_section)]],
                     ].map(([label, vals]: any) => (
-                      <tr key={label}><td style={s.td}>{label}</td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                      <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     ))}
                   </tbody>
                 </table>
@@ -612,7 +616,7 @@ const TDBZap = () => {
                       ['Existence de point d\'eau', [pct(z.ressources?.etab_eau, z.ressources?.nbr_etab, 0), pct(c.ressources?.etab_eau, c.ressources?.nbr_etab, 0), pct(d.ressources?.etab_eau, d.ressources?.nbr_etab, 0)]],
                       ['Existence de l\'électricité', [pct(z.ressources?.etab_elec, z.ressources?.nbr_etab, 0), pct(c.ressources?.etab_elec, c.ressources?.nbr_etab, 0), pct(d.ressources?.etab_elec, d.ressources?.nbr_etab, 0)]],
                     ].map(([label, vals]: any) => (
-                      <tr key={label}><td style={s.td}>{label}</td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                      <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     ))}
                   </tbody>
                 </table>
@@ -642,7 +646,7 @@ const TDBZap = () => {
                       ['Élèves par manuel Français', [ratio(z.ressources?.nbr_eleve, z.manuels?.francais, 1), ratio(c.ressources?.nbr_eleve, c.manuels?.francais, 1), ratio(d.ressources?.nbr_eleve, d.manuels?.francais, 1)]],
                       ['Caisse école par élève', [ratio(z.ressources?.caisse_ecole, z.ressources?.nbr_eleve, 0), ratio(c.ressources?.caisse_ecole, c.ressources?.nbr_eleve, 0), ratio(d.ressources?.caisse_ecole, d.ressources?.nbr_eleve, 0)]],
                     ].map(([label, vals]: any) => (
-                      <tr key={label}><td style={s.td}>{label}</td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                      <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     ))}
                   </tbody>
                 </table>
@@ -656,7 +660,7 @@ const TDBZap = () => {
         
           {/* Efficience — bloc unique (pictogrammes + points de comparaison précis) */}
           <div style={{ padding: '8px', borderRight: '1px solid #ccc' }}>
-            <h4 style={{ textAlign: 'center', fontSize: '11px', fontWeight: 'bold', marginBottom: '6px' }}>Efficience — positionnement ressources / résultats de votre ZAP</h4>
+            <h4 style={{ textAlign: 'center', fontSize: '11px', fontWeight: 'bold', marginBottom: '6px' }}><IndicatorFormula formulaKey="efficiency">Efficience — positionnement ressources / résultats de votre ZAP</IndicatorFormula></h4>
             <EfficienceGrid
               entity={z}
               scope="zap"
@@ -759,7 +763,7 @@ const TDBZap = () => {
             Appliquer
           </Button>
         }
-        tabs={[{ value: 'tdb', label: 'Tableau de bord', content: <div ref={printRef}>{renderTdb()}</div> }]}
+        tabs={[{ value: 'tdb', label: 'Tableau de bord', content: <IndicatorFormulaScope scope="zap"><div ref={printRef}>{renderTdb()}</div></IndicatorFormulaScope> }]}
       />
       {previewUrl && (
         <PDFViewer

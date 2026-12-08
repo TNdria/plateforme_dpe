@@ -1133,8 +1133,6 @@
 .tdb-cepe thead th.tdb-cepe-title { background: #f2f2f2; }
 .tdb-cepe td { text-align: center; vertical-align: middle; background: #fff; }
 .tdb-cepe .tdb-row-label { text-align: left; }
-.tdb-cepe td.tdb-cepe-sm-red { background: #f4b6b6; }
-.tdb-cepe td.tdb-cepe-sm-blue { background: #bdd7ee; }
 
 /* Administrative manual inventory: isolated from every other report table. */
 .tdb-manuals {

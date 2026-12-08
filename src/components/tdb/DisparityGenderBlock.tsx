@@ -12,6 +12,7 @@
 
 import filleImg from '@/assets/score/fille.png';
 import garconsImg from '@/assets/score/garcons.png';
+import { TDB_STATUS_COLORS } from '@/utils/tdbColors';
 
 type Lvl = any;
 
@@ -47,10 +48,10 @@ const cell: React.CSSProperties = { padding: '3px 6px', fontSize: 10, border: '1
 const th: React.CSSProperties = { ...cell, background: '#e9ecef', fontWeight: 'bold', textAlign: 'center' };
 const subtitle: React.CSSProperties = { ...cell, background: '#f5f5f5', fontWeight: 'bold', textAlign: 'center', fontSize: 11 };
 
-/** Couleurs d'état conformes au canevas officiel */
-const COLOR_NONE = '#cfe2f3';   // bleu — données non disponibles
-const COLOR_CHECK = '#fff2a8';  // jaune — données à vérifier
-const COLOR_WARN = '#f4b6b6';   // rouge — attention
+/** Couleurs d'état : palette partagée des TDB */
+const COLOR_NONE = TDB_STATUS_COLORS.missing;
+const COLOR_CHECK = TDB_STATUS_COLORS.review;
+const COLOR_WARN = TDB_STATUS_COLORS.attention;
 
 /** Décide la couleur de fond d'une cellule selon la valeur. */
 function cellBg(v: number | null, kind: 'abandon' | 'redoublant'): string {
@@ -64,15 +65,15 @@ function getNiveauConfig(niveau: 'primaire' | 'college' | 'lycee') {
   if (niveau === 'college') {
     return {
       transitions: [
-        { label: '6e → 5e', from: 't1', to: 't2' },
-        { label: '5e → 4e', from: 't2', to: 't3' },
-        { label: '4e → 3e', from: 't3', to: 't4' },
+        { label: 'T6 → T7', from: 't1', to: 't2' },
+        { label: 'T7 → T8', from: 't2', to: 't3' },
+        { label: 'T8 → T9', from: 't3', to: 't4' },
       ],
       classes: [
-        { label: '6e', key: 't1' },
-        { label: '5e', key: 't2' },
-        { label: '4e', key: 't3' },
-        { label: '3e', key: 't4' },
+        { label: 'T6', key: 't1' },
+        { label: 'T7', key: 't2' },
+        { label: 'T8', key: 't3' },
+        { label: 'T9', key: 't4' },
       ],
     };
   }
@@ -97,11 +98,11 @@ function getNiveauConfig(niveau: 'primaire' | 'college' | 'lycee') {
       { label: 'T4 → T5', from: 't4', to: 't5' },
     ],
     classes: [
-      { label: 'CP1', key: 't1' },
-      { label: 'CP2', key: 't2' },
-      { label: 'CE',  key: 't3' },
-      { label: 'CM1', key: 't4' },
-      { label: 'CM2', key: 't5' },
+      { label: 'T1', key: 't1' },
+      { label: 'T2', key: 't2' },
+      { label: 'T3', key: 't3' },
+      { label: 'T4', key: 't4' },
+      { label: 'T5', key: 't5' },
     ],
   };
 }

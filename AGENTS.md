@@ -31,3 +31,4 @@
 
 - Keep the active React/Vite BrowserRouter entry; remove unused TanStack Start template entries rather than install a second routing runtime, to avoid competing application shells.
 - Keep unused Cloud TDB snapshots inaccessible to client roles; shared Dashboard years are read-only to clients and written via a signed session with freshly validated ministry superuser privileges, preserving cross-browser settings without public writes.
+- Use shared indicator formula dialogs for CISCO, ZAP and school reports, scoped to the rendered cycle; describe their existing calculations without changing report values or including dialogs in exports.

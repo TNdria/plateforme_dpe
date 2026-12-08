@@ -150,8 +150,8 @@ export function drenCoverage(entity: Entity) {
     { label: 'Taux brut de scolarisation (TBS)', value: drenRead(entity, 'tbs') ?? drenDivide(entity?.nombre_eleves_tous_secteurs ?? r.nbr_eleve, pop), unit: ' %' },
     { label: 'Taux net de scolarisation (TNS)', value: drenRead(entity, 'tns') ?? drenDivide(drenRead(entity, 'eleves_6_10ans'), pop), unit: ' %' },
     { label: 'Taux net d’accès (TNA)', value: drenRead(entity, 'tna') ?? drenDivide(drenRead(entity, 'nouveaux_cp1_6ans'), drenRead(entity, 'pop_6ans', 'population_6ans')), unit: ' %' },
-    { label: 'Taux d’achèvement (CM2 / population de 10 ans)', value: drenRead(entity, 'taux_achevement') ?? drenDivide(cm2 === null || red === null ? null : cm2 - red, drenRead(entity, 'pop_10ans', 'population_10ans')), unit: ' %' },
-    { label: 'Taux de rétention (CP1 → CM2)', value: drenRetention(entity, 5), unit: ' %' },
+    { label: 'Taux d’achèvement (T5 / population de 10 ans)', value: drenRead(entity, 'taux_achevement') ?? drenDivide(cm2 === null || red === null ? null : cm2 - red, drenRead(entity, 'pop_10ans', 'population_10ans')), unit: ' %' },
+    { label: 'Taux de rétention (T1 → T5)', value: drenRetention(entity, 5), unit: ' %' },
     { label: 'Salles définitives pour 1 000 enfants de 6–10 ans', value: drenDivide(drenRead(entity, 'salles_definitives'), pop, 1000), unit: '' },
     { label: 'Enseignants pour 1 000 enfants de 6–10 ans', value: drenDivide(entity?.personnel?.pers_en_classe, pop, 1000), unit: '' },
     { label: 'Places assises par enfant de 6–10 ans', value: drenDivide(entity?.places?.places_assises, pop, 1), unit: '' },
@@ -172,7 +172,7 @@ export function drenBottlenecks(entity: Entity) {
     { label: 'Taux de rétention', value: drenRetention(entity, 5) },
     { label: 'Taux de promotion', value: drenCycleRate(entity, 'promotion') },
     { label: 'Enseignants ayant un diplôme pédagogique', value: i.qualified },
-    { label: 'Admis CEPE / inscrits CM2', value: drenAdmission(entity) },
+    { label: 'Admis CEPE / inscrits T5', value: drenAdmission(entity) },
   ];
 }
 export function drenExamThreshold(entity: Entity, key: string): number | null {

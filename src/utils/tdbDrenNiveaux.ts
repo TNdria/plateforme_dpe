@@ -7,7 +7,7 @@ export type SectorData = Record<'0' | '1', Row>;
 
 export const NIVEAU_LABELS: Record<NiveauDren, { titre: string; etab: string; grades: string[]; examen?: string }> = {
   presco: { titre: 'PRÉSCOLAIRE', etab: 'centres préscolaires (CAP)', grades: ['PS', 'MS', 'GS'] },
-  college: { titre: 'COLLÈGE', etab: 'collèges', grades: ['6ème', '5ème', '4ème', '3ème'], examen: 'BEPC' },
+  college: { titre: 'COLLÈGE', etab: 'collèges', grades: ['T6', 'T7', 'T8', 'T9'], examen: 'BEPC' },
   lycee: { titre: 'LYCÉE', etab: 'lycées', grades: ['2nde', '1ère', 'Tle'], examen: 'BACC' },
 };
 

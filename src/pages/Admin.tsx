@@ -360,7 +360,7 @@ const IMPORT_TARGETS = [
   },
   {
     table: 'tdb_ueas',
-    label: 'Acquis scolaires (UEAS) : T2, T5, 4ème collège',
+    label: 'Acquis scolaires (UEAS) : T2, T5, T8 collège',
     description:
       'Une ligne par CODE_DREN × NIVEAU × MATIERE × SECTEUR ; CODE_DREN = 0 pour la ligne nationale (MADA)',
     expectedHeaders: ['NIVEAU', 'MATIERE', 'MOYENNE'],

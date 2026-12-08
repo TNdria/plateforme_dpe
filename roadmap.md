@@ -1,5 +1,9 @@
 # Roadmap
 
+## Formules TDB — 8 décembre 2026
+- [x] Afficher les fiches de formules des indicateurs CISCO, ZAP et École, adaptées au cycle, sans modifier les calculs ni les droits d’export.
+- [x] Vérifier les fiches sur les rapports réels CISCO, ZAP, École primaire, collège et lycée, sur ordinateur et petit écran ; 22 tests réussis et suppression des entrées inutilisées qui bloquaient l’aperçu.
+
 ## Corrections TDB DREN — 11 novembre 2026
 - [x] Retirer l’accès générationnel et les deux lignes de matières CEPE demandées.
 - [x] Calculer les admissions CEPE nationales et par sexe depuis les candidats, sans dépendre des effectifs CM2 ; MADA ATSINANANA 2026 : 79,0 %, garçons 78,1 %, filles 79,8 %.

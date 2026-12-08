@@ -711,10 +711,10 @@ const explainSections = (row: any, niveau: "college" | "lycee"): ExplicationSect
   if (niveau === "college") {
     const { eff6e, eff5e, eff4e, eff3e } = pickEffCollege(row);
     const grades = [
-      { label: "6e", effectif: eff6e, sections: computeSectionsGrade(eff6e) },
-      { label: "5e", effectif: eff5e, sections: computeSectionsGrade(eff5e) },
-      { label: "4e", effectif: eff4e, sections: computeSectionsGrade(eff4e) },
-      { label: "3e", effectif: eff3e, sections: computeSectionsGrade(eff3e) },
+      { label: "T6", effectif: eff6e, sections: computeSectionsGrade(eff6e) },
+      { label: "T7", effectif: eff5e, sections: computeSectionsGrade(eff5e) },
+      { label: "T8", effectif: eff4e, sections: computeSectionsGrade(eff4e) },
+      { label: "T9", effectif: eff3e, sections: computeSectionsGrade(eff3e) },
     ];
     return {
       niveau,
@@ -2016,10 +2016,10 @@ const Besoins = () => {
             </div>
           ),
         },
-        numCol("EFF_6E", "6e", 70),
-        numCol("EFF_5E", "5e", 70),
-        numCol("EFF_4E", "4e", 70),
-        numCol("EFF_3E", "3e", 70),
+        numCol("EFF_6E", "T6", 70),
+        numCol("EFF_5E", "T7", 70),
+        numCol("EFF_4E", "T8", 70),
+        numCol("EFF_3E", "T9", 70),
       );
     } else {
       detailCols.push(
@@ -2844,7 +2844,7 @@ const Besoins = () => {
             </DialogTitle>
             <DialogDescription>
               {niveau === "college"
-                ? "Recherchez un établissement ou saisissez les effectifs 6e à 3e."
+                ? "Recherchez un établissement ou saisissez les effectifs T6 à T9."
                 : niveau === "lycee"
                   ? "Recherchez un établissement ou saisissez les effectifs par filière."
                   : niveau === "prescolaire"
@@ -2934,10 +2934,10 @@ const Besoins = () => {
             {niveau === "college" && (
               <div className="grid grid-cols-4 gap-2">
                 {[
-                  ["6e", verif6e, setVerif6e],
-                  ["5e", verif5e, setVerif5e],
-                  ["4e", verif4e, setVerif4e],
-                  ["3e", verif3e, setVerif3e],
+                  ["T6", verif6e, setVerif6e],
+                  ["T7", verif5e, setVerif5e],
+                  ["T8", verif4e, setVerif4e],
+                  ["T9", verif3e, setVerif3e],
                 ].map(([label, value, setValue]) => (
                   <div key={label as string} className="space-y-1">
                     <label className="text-xs font-medium text-muted-foreground">

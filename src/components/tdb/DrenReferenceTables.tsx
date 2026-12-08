@@ -39,17 +39,17 @@ export function DrenReferenceTables({ dren, mada }: { dren: any; mada: any }) {
   const a = resources(dren), b = resources(mada);
   const rows = labels.map(([label, unit], i) => ({ label, unit, a: a[i], b: b[i] }));
   const evaluations = [
-    ['CP2 — Fluidité de lecture', 'cp2_lecture_sm', ' mots/min'],
-    ['CP2 — Lecture : seuil de 30 mots/min', 'cp2_lecture_seuil', ' %'],
-    ['CP2 — Mathématiques : score moyen', 'cp2_maths_sm', ' /100'],
-    ['CP2 — Mathématiques : seuil de 50/100', 'cp2_maths_seuil', ' %'],
-    ['CM2 — Malagasy : score moyen', 'cm2_malagasy_sm', ' /100'],
-    ['CM2 — Malagasy : seuil de 50/100', 'cm2_malagasy_seuil', ' %'],
-    ['CM2 — Français : score moyen', 'cm2_francais_sm', ' /100'],
-    ['CM2 — Français : seuil de 50/100', 'cm2_francais_seuil', ' %'],
-    ['CM2 — Mathématiques : score moyen', 'cm2_maths_sm', ' /100'],
-    ['CM2 — Mathématiques : seuil de 50/100', 'cm2_maths_seuil', ' %'],
-    ['CM2 — Seuil atteint dans les trois matières', 'cm2_toutes_matieres_seuil', ' %'],
+    ['T2 — Fluidité de lecture', 'cp2_lecture_sm', ' mots/min'],
+    ['T2 — Lecture : seuil de 30 mots/min', 'cp2_lecture_seuil', ' %'],
+    ['T2 — Mathématiques : score moyen', 'cp2_maths_sm', ' /100'],
+    ['T2 — Mathématiques : seuil de 50/100', 'cp2_maths_seuil', ' %'],
+    ['T5 — Malagasy : score moyen', 'cm2_malagasy_sm', ' /100'],
+    ['T5 — Malagasy : seuil de 50/100', 'cm2_malagasy_seuil', ' %'],
+    ['T5 — Français : score moyen', 'cm2_francais_sm', ' /100'],
+    ['T5 — Français : seuil de 50/100', 'cm2_francais_seuil', ' %'],
+    ['T5 — Mathématiques : score moyen', 'cm2_maths_sm', ' /100'],
+    ['T5 — Mathématiques : seuil de 50/100', 'cm2_maths_seuil', ' %'],
+    ['T5 — Seuil atteint dans les trois matières', 'cm2_toutes_matieres_seuil', ' %'],
   ].map(([label, key, unit]) => ({ label, unit, a: drenRead(dren, key), b: drenRead(mada, key) }));
   const table = (title: string, data: typeof rows) => <section className="mt-3 text-xs text-foreground">
     <h3 className="border-b border-border bg-muted px-2 py-2 font-semibold">{title}</h3>
@@ -58,5 +58,5 @@ export function DrenReferenceTables({ dren, mada }: { dren: any; mada: any }) {
       <tbody>{data.map(row => <tr key={row.label}><td className="border border-border p-1">{row.label}</td>{[row.a, row.b].map((v, i) => <td key={i} className={`border border-border p-1 text-right tabular-nums ${v === null ? 'bg-muted text-muted-foreground' : ''}`}>{drenFormat(v, row.unit)}</td>)}</tr>)}</tbody>
     </table>
   </section>;
-  return <>{table('Ressources et financement — Référentiel DREN', rows)}{table('Évaluation des acquis scolaires — UEAS (CP2 et CM2)', evaluations)}</>;
+  return <>{table('Ressources et financement — Référentiel DREN', rows)}{table('Évaluation des acquis scolaires — UEAS (T2 et T5)', evaluations)}</>;
 }

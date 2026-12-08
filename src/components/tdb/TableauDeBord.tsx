@@ -5,6 +5,7 @@ import { EfficienceGrid } from './EfficienceGrid';
 import { TDBDiagnosticReport } from '@/components/tdb/TDBDiagnosticReport';
 import { RepartitionEtablissements } from './RepartitionEtablissements';
 import logoMen from '@/assets/logoMen.jpg';
+import { TDB_LEGEND } from '@/utils/tdbColors';
 import {
   buildDrenReport,
   formatDrenValue,
@@ -23,12 +24,6 @@ interface Props {
   codeDren?: string;
 }
 
-const LEGEND = [
-  { color: '#7EB6EA', label: 'Données non disponibles' },
-  { color: '#FFFF00', label: 'Données à vérifier' },
-  { color: '#FF0000', label: 'Attention', light: true },
-];
-
 function Banner({ children }: { children: React.ReactNode }) {
   return <div className="tdb-banner">{children}</div>;
 }
@@ -36,7 +31,7 @@ function Banner({ children }: { children: React.ReactNode }) {
 function Legend() {
   return (
     <div className="tdb-legend">
-      {LEGEND.map((item) => (
+      {TDB_LEGEND.map((item) => (
         <span key={item.label}>
           <i style={{ background: item.color }} />
           {item.label}
@@ -180,7 +175,6 @@ function DataTable({ table, onMeta, dense, manuals = false }: { table: ReportTab
 
 function CepeTable({ block, onMeta }: { block: ExamBlock; onMeta: (meta?: IndicatorMeta) => void }) {
   // Presentation only: same rows/cells as the model, 9-column reference layout.
-  const smClass = (ci: number) => (ci === 0 || ci === 4 ? ' tdb-cepe-sm-red' : ci === 2 ? ' tdb-cepe-sm-blue' : '');
   return (
     <div className="tdb-table-block tdb-exam">
       <div className="tdb-table-title">{block.title}</div>
@@ -220,7 +214,7 @@ function CepeTable({ block, onMeta }: { block: ExamBlock; onMeta: (meta?: Indica
               {row.cells.map((cell, ci) => (
                 <td
                   key={ci}
-                  className={`${cellClass(cell)}${cell.status === 'ok' ? smClass(ci) : ''}`}
+                  className={cellClass(cell)}
                   onClick={() => onMeta(cell.meta)}
                   title={cell.meta?.label}
                 >

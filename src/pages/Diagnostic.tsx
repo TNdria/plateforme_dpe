@@ -396,13 +396,13 @@ const Diagnostic = () => {
                 <Table head={['Indicateur', ...years.map(String)]} rows={[
                   ['Taux de préscolarisation', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.tauxPrescolarisation))],
                   ['TBS Primaire', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.tbsPrimaire))],
-                  ['TBA Primaire (11ème)', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.tbaPrimaire))],
+                  ['TBA Primaire (T1)', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.tbaPrimaire))],
                   ['TBS Collège', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.tbsCollege))],
-                  ['TBA Collège (6ème)', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.tbaCollege))],
+                  ['TBA Collège (T6)', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.tbaCollege))],
                   ['TBS Lycée', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.tbsLycee))],
                   ['TBA Lycée (2nde)', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.tbaLycee))],
-                  ['Transition 7ème → 6ème', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.transition?.primaireCollege))],
-                  ['Transition 3ème → 2nde', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.transition?.collegeLycee))],
+                  ['Transition T5 → T6', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.transition?.primaireCollege))],
+                  ['Transition T9 → 2nde', ...evo(y => pct(dataset?.indicateurs?.[y]?.couverture?.transition?.collegeLycee))],
                 ]} />
               </Block>
               <Block title={`Capacité d'accueil et secteur privé — ${annee || '—'}`}>

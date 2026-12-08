@@ -185,7 +185,7 @@ const TITLES: Record<ReportLevel, string> = {
 const GRADES: Record<ReportLevel, string[]> = {
   presco: ['PS', 'MS', 'GS'],
   primaire: ['T1', 'T2', 'T3', 'T4', 'T5'],
-  college: ['6ème', '5ème', '4ème', '3ème'],
+  college: ['T6', 'T7', 'T8', 'T9'],
   lycee: ['Seconde', 'Première', 'Terminale'],
 };
 const CYCLE: Record<ReportLevel, SchoolCycle> = {
@@ -1269,7 +1269,7 @@ function buildPrimary(raw: any): DrenReportModel {
           { label: 'Lecture', aliases: ['LECTURE', 'READING'] },
           { label: 'Mathématique', aliases: ['MATHEMATIQUE', 'MATHEMATIQUES', 'MATHS', 'MATH'] },
         ],
-        'SM : score moyen sur 100 · std : écart-type · % ≥50 : élèves ayant atteint le seuil de compétence (lecture CP2 : 30 mots/minute). Les cellules restent « — » tant que l’évaluation nationale n’a pas été importée.',
+        'SM : score moyen sur 100 · std : écart-type · % ≥50 : élèves ayant atteint le seuil de compétence (lecture T2 : 30 mots/minute). Les cellules restent « — » tant que l’évaluation nationale n’a pas été importée.',
       ),
       buildUeasBlock(
         raw.ueas,
@@ -1280,7 +1280,7 @@ function buildPrimary(raw: any): DrenReportModel {
           { label: 'Mathématique', aliases: ['MATHEMATIQUE', 'MATHEMATIQUES', 'MATHS', 'MATH'] },
           { label: 'Français', aliases: ['FRANCAIS', 'FRS'] },
         ],
-        'SM : score moyen sur 100 · std : écart-type · % ≥50 : élèves ayant atteint le seuil de compétence (lecture CP2 : 30 mots/minute). Les cellules restent « — » tant que l’évaluation nationale n’a pas été importée.',
+        'SM : score moyen sur 100 · std : écart-type · % ≥50 : élèves ayant atteint le seuil de compétence (lecture T2 : 30 mots/minute). Les cellules restent « — » tant que l’évaluation nationale n’a pas été importée.',
       ),
     ],
     flows: [flowTable('red'), flowTable('promo'), flowTable('aband')],
@@ -1296,7 +1296,7 @@ function buildPrimary(raw: any): DrenReportModel {
     notes: [
       'Les colonnes Privé et Ensemble sont calculées en agrégeant les deux secteurs ; une cellule reste « — » lorsque la source ne fournit pas la donnée.',
       'Les évaluations UEAS T2/T5 ne sont pas disponibles dans la base actuelle : leurs cellules restent vides plutôt que d’afficher un score inventé.',
-      'Le TNA retire les redoublants de CP1 âgés de 6 ans : il mesure donc les seuls nouveaux entrants de 6 ans.',
+      'Le TNA retire les redoublants de T1 âgés de 6 ans : il mesure donc les seuls nouveaux entrants de 6 ans.',
       'Le profil de rétention part de 100 en T1 et cumule les passants de chaque niveau en N sur ceux du niveau précédent en N−1. Une transition supérieure à 100 % ou un dénominateur absent rend la suite non calculable.',
     ],
   };
@@ -1614,7 +1614,7 @@ function buildNiveau(raw: any, level: Exclude<ReportLevel, 'primaire'>): DrenRep
     });
     exams.push(buildUeasBlock(
       raw?.ueas,
-      'Évaluation des acquis scolaires 4ème année du collège',
+      'Évaluation des acquis scolaires T8',
       ['COLLEGE4', 'T4COLLEGE', '4EME'],
       [
         { label: 'Malagasy', aliases: ['MALAGASY', 'MLG'] },

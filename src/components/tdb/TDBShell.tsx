@@ -8,6 +8,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import logoMen from '@/assets/logoMen.jpg';
 import logoDpe from '@/assets/logoDpe.jpg';
 import { useAuth } from '@/contexts/AuthContext';
+import { TDB_LEGEND } from '@/utils/tdbColors';
 
 export interface TDBTab {
   value: string;
@@ -52,12 +53,6 @@ interface TDBShellProps {
   /** Masquer la barre d'identification + légende (utile si le contenu inclut déjà son propre en-tête) */
   hideIdentificationBar?: boolean;
 }
-
-const COLOR_LEGEND = [
-  { color: '#7CB5EC', label: 'Données manquantes' },
-  { color: '#ffff00', label: 'À vérifier' },
-  { color: 'rgba(255,0,0,0.75)', label: 'Attention' },
-];
 
 export function TDBShell({
   level,
@@ -178,7 +173,7 @@ export function TDBShell({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                {COLOR_LEGEND.map((l) => (
+                {TDB_LEGEND.map((l) => (
                   <span key={l.label} className="inline-flex items-center gap-1.5 text-foreground">
                     <span
                       className="inline-block h-3 w-3 rounded-sm ring-1 ring-border"

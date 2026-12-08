@@ -126,7 +126,7 @@ const DonneesCollege = () => {
       return;
     }
     
-    const headers = ['Code', 'Établissement', 'DREN', 'CISCO', 'ZAP', 'Commune', 'Fokontany', 'Secteur', '6ème', '5ème', '4ème', '3ème', 'Total'];
+    const headers = ['Code', 'Établissement', 'DREN', 'CISCO', 'ZAP', 'Commune', 'Fokontany', 'Secteur', 'T6', 'T7', 'T8', 'T9', 'Total'];
     const rows = etablissements.map(e => [
       e.CODE_ETAB,
       e.NOM_ETAB,
@@ -328,10 +328,10 @@ const DonneesCollege = () => {
                         <TableHead className="hidden lg:table-cell">ZAP</TableHead>
                         <TableHead className="hidden lg:table-cell">Commune</TableHead>
                         <TableHead className="hidden sm:table-cell">Secteur</TableHead>
-                        <TableHead className="text-right">6ème</TableHead>
-                        <TableHead className="text-right">5ème</TableHead>
-                        <TableHead className="text-right">4ème</TableHead>
-                        <TableHead className="text-right">3ème</TableHead>
+                        <TableHead className="text-right">T6</TableHead>
+                        <TableHead className="text-right">T7</TableHead>
+                        <TableHead className="text-right">T8</TableHead>
+                        <TableHead className="text-right">T9</TableHead>
                         <TableHead className="text-right">Total</TableHead>
                       </TableRow>
                     </TableHeader>

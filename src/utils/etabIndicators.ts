@@ -140,7 +140,7 @@ export interface RedoublementResult {
 
 /** Pourcentage de redoublants (port de Etab.pourcentage_redoublant) */
 export function calcRedoublement(e1_n: Row): RedoublementResult {
-  const noms = ['CP1', 'CP2', 'CE', 'CM1', 'CM2'];
+  const noms = ['T1', 'T2', 'T3', 'T4', 'T5'];
   const codes = ['T1', 'T2', 'T3', 'T4', 'T5'];
   const parNiveau: Record<string, { g: number; f: number; ens: number }> = {};
   if (!e1_n) {

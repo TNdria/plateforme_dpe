@@ -9,12 +9,13 @@ import { TDBShell } from '@/components/tdb/TDBShell';
 import { TDBImportDialog } from '@/components/tdb/TDBImportDialog';
 import DataActionsBar from '@/components/admin/DataActionsBar';
 import { TableauDeBord } from '@/components/tdb/TableauDeBord';
+import { TDB_STATUS_COLORS } from '@/utils/tdbColors';
 
 // Helper: render a data cell with auto manquant background
 const DD = ({ v, style = {} }: { v: any; style?: React.CSSProperties }) => {
   const val = v === null || v === undefined ? '-' : String(v);
   const isMissing = val === '—' || val === '-' || val === '';
-  return <td style={{ padding: '3px', verticalAlign: 'middle', fontSize: '11px', border: '1px solid #333', textAlign: 'right', ...(isMissing ? { background: '#7CB5EC' } : {}), ...style }}>{val}</td>;
+  return <td style={{ padding: '3px', verticalAlign: 'middle', fontSize: '11px', border: '1px solid #333', textAlign: 'right', ...(isMissing ? { background: TDB_STATUS_COLORS.missing } : {}), ...style }}>{val}</td>;
 };
 
 const st = {
@@ -22,9 +23,9 @@ const st = {
   gris: { background: '#bbbbcc', textAlign: 'center' as const, fontWeight: 'bold' as const },
   td: { padding: '3px', verticalAlign: 'middle' as const, fontSize: '11px', border: '1px solid #333' },
   th: { textAlign: 'center' as const, fontWeight: 'bold' as const, fontSize: '11px', padding: '3px', border: '1px solid #333' },
-  mena: { background: 'rgba(255, 0, 0, 0.75)', fontWeight: 700 as const, color: '#fff' },
-  mavo: { background: '#ffff00' },
-  manquant: { background: '#7CB5EC' },
+  mena: { background: TDB_STATUS_COLORS.attention, fontWeight: 700 as const, color: '#fff' },
+  mavo: { background: TDB_STATUS_COLORS.review },
+  manquant: { background: TDB_STATUS_COLORS.missing },
 };
 
 const TDBDren = () => {

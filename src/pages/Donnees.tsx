@@ -243,10 +243,10 @@ const getElevesColumns = (
       { key: "eff_t5", label: "T5", align: "right", width: 72 },
     ],
     college: [
-      { key: "eff_t6", label: "6ème", align: "right", width: 72 },
-      { key: "eff_t7", label: "5ème", align: "right", width: 72 },
-      { key: "eff_t8", label: "4ème", align: "right", width: 72 },
-      { key: "eff_t9", label: "3ème", align: "right", width: 72 },
+      { key: "eff_t6", label: "T6", align: "right", width: 72 },
+      { key: "eff_t7", label: "T7", align: "right", width: 72 },
+      { key: "eff_t8", label: "T8", align: "right", width: 72 },
+      { key: "eff_t9", label: "T9", align: "right", width: 72 },
     ],
     lycee: [
       { key: "_2nde", label: "2nde", align: "right", width: 72 },

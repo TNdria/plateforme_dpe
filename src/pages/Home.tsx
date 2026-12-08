@@ -70,6 +70,16 @@ const Home = () => {
       num(row?.[`${lv.toUpperCase()}_${annee}`] ?? row?.[`${lv.toLowerCase()}_${annee}`]);
     const sumLevels = (row: any, annee: number, levels: string[]) =>
       levels.reduce((t, lv) => t + cell(row, lv, annee), 0);
+    const scolaire = ["n1", "n2", "n3"];
+    /**
+     * Nombre d'établissements réellement distincts pour l'année : un établissement
+     * peut porter plusieurs niveaux, une somme des niveaux le compterait deux fois.
+     * Repli sur la somme des niveaux si la colonne n'est pas encore exposée.
+     */
+    const distinctEtabs = (row: any, annee: number) => {
+      const distinct = num(row?.[`ETABTOTAL_${annee}`]);
+      return distinct > 0 ? distinct : sumLevels(row, annee, scolaire);
+    };
     /** Années présentes dans une ligne de statistiques, de la plus récente à la plus ancienne */
     const yearsOf = (row: any) => {
       const years = Object.keys(row || {})
@@ -107,7 +117,6 @@ const Home = () => {
         const elevesRow01 = elevesN0N1?.[0] as any;
         const elevesRow23 = elevesN2N3?.[0] as any;
         const ensRow = ens?.[0] as any;
-        const scolaire = ["n1", "n2", "n3"];
         // Année commune : la plus récente où établissements, élèves et enseignants ont des données.
         const annee =
           yearsOf(etabRow).find(
@@ -127,9 +136,9 @@ const Home = () => {
           drens: drensData.length || null,
           ciscos: ciscosData.length || null,
           zaps: zapTotal || null,
-          etabTotal: annee ? sumLevels(etabRow, annee, scolaire) : null,
-          etabPublic: annee && etabPub?.[0] ? sumLevels(etabPub[0], annee, scolaire) : null,
-          etabPrive: annee && etabPriv?.[0] ? sumLevels(etabPriv[0], annee, scolaire) : null,
+          etabTotal: annee ? distinctEtabs(etabRow, annee) : null,
+          etabPublic: annee && etabPub?.[0] ? distinctEtabs(etabPub[0], annee) : null,
+          etabPrive: annee && etabPriv?.[0] ? distinctEtabs(etabPriv[0], annee) : null,
           eleves: annee
             ? cell(elevesRow01, "n1", annee) +
                 cell(elevesRow23, "n2", annee) +

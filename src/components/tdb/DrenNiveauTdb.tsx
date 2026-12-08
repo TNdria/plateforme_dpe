@@ -4,6 +4,7 @@ import {
   NIVEAU_LABELS, NiveauDren, Secteur, val, div, effectif, tauxRedoublement, tauxPromotion, tauxAbandon,
   cycleRate, retentionProfile, parite, disparite, ciscoEfficience,
 } from '@/utils/tdbDrenNiveaux';
+import { TDB_LEGEND, TDB_STATUS_COLORS } from '@/utils/tdbColors';
 
 const nf = (v: number | null | undefined, digits = 0, suffix = '') =>
   v === null || v === undefined || !Number.isFinite(v) ? '—' : `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v)}${suffix}`;
@@ -15,7 +16,7 @@ const st = {
   th: { padding: '3px', fontSize: '11px', border: '1px solid #333', background: '#bbbbcc', textAlign: 'center' as const, fontWeight: 'bold' as const },
 };
 const Cell = ({ v, left }: { v: string; left?: boolean }) => (
-  <td style={{ ...st.td, textAlign: left ? 'left' : 'right', ...(v === '—' ? { background: '#7CB5EC' } : {}) }}>{v}</td>
+  <td style={{ ...st.td, textAlign: left ? 'left' : 'right', ...(v === '—' ? { background: TDB_STATUS_COLORS.missing } : {}) }}>{v}</td>
 );
 const Table = ({ head, rows }: { head: string[]; rows: (string | JSX.Element)[][] }) => (
   <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 8 }}>
@@ -116,9 +117,9 @@ export function DrenNiveauTdb({ data, codeDren }: { data: any; codeDren: string 
           <b style={{ fontSize: 13 }}>TABLEAU DE BORD {L.titre} DE LA DREN : {anneeDisplay}</b><br />
           <span>DREN : <b>{data.names?.DREN}</b> &nbsp; Code : <b>{codeDren}</b></span>
           <div style={{ display: 'flex', justifyContent: 'center', gap: 12, marginTop: 6, fontSize: 11 }}>
-            <span style={{ background: '#7CB5EC', padding: '2px 8px' }}>Données non disponibles</span>
-            <span style={{ background: '#ffff00', padding: '2px 8px' }}>Données à vérifier</span>
-            <span style={{ background: 'rgba(255,0,0,.75)', color: '#fff', padding: '2px 8px' }}>Attention</span>
+            {TDB_LEGEND.map((item) => (
+              <span key={item.label} style={{ background: item.color, padding: '2px 8px' }}>{item.label}</span>
+            ))}
           </div>
         </div>
 
@@ -210,7 +211,7 @@ export function DrenNiveauTdb({ data, codeDren }: { data: any; codeDren: string 
                       <Scatter data={eff2} fill="#337ab7"><LabelList dataKey="name" position="top" fontSize={9} /></Scatter>
                     </ScatterChart>
                   </ResponsiveContainer>
-                ) : <div style={{ background: '#7CB5EC', padding: 10 }}>Données des CISCO non disponibles</div>}
+                ) : <div style={{ background: TDB_STATUS_COLORS.missing, padding: 10 }}>Données des CISCO non disponibles</div>}
               </div>
               <div style={{ border: '1px solid #333', padding: 8, fontSize: 11 }}>
                 <b>Remarque(s) et diagnostic(s)</b>

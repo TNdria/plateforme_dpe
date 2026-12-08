@@ -8,6 +8,7 @@ import { PDFViewer } from '@/components/pdf/PDFViewer';
 import { dashboardApi, tdbApi, Dren, Cisco, Zap } from '@/services/api';
 import { printTdb } from '@/utils/printTdb';
 import { TDBShell } from '@/components/tdb/TDBShell';
+import { IndicatorFormula, IndicatorFormulaScope } from '@/components/tdb/IndicatorFormula';
 import { TDBImportDialog } from '@/components/tdb/TDBImportDialog';
 import { DisparityIcon } from '@/components/score/DisparityIcon';
 import { EfficienceGrid, efficienceScores } from '@/components/tdb/EfficienceGrid';
@@ -15,6 +16,7 @@ import { tdbEntityName } from '@/utils/tdbEfficience';
 import { schoolPresence } from '@/utils/tdbEcoleContext';
 import { TDBDiagnosticReport } from '@/components/tdb/TDBDiagnosticReport';
 import { pctSansDiplome } from '@/components/tdb/GoulotBars';
+import { TDB_LEGEND, TDB_STATUS_COLORS } from '@/utils/tdbColors';
 
 
 
@@ -57,7 +59,7 @@ const fmt = (n: any) => { const v = Number(n); return isNaN(v) ? '-' : new Intl.
 const pct = (num: any, den: any, dec = 1) => { const n = Number(num), d = Number(den); if (!d || isNaN(n) || isNaN(d)) return '-'; return (n / d * 100).toFixed(dec) + '%'; };
 const pctVal = (num: any, den: any) => { const n = Number(num), d = Number(den); if (!d || isNaN(n) || isNaN(d)) return 0; return Number((n / d * 100).toFixed(1)); };
 const ratio = (num: any, den: any, dec = 1) => { const n = Number(num), d = Number(den); if (!d || isNaN(n) || isNaN(d)) return '-'; return (n / d).toFixed(dec); };
-const manq = (val: string | number) => val === '-' || val === '' || val === null || val === undefined ? { background: '#7CB5EC' } : {};
+const manq = (val: string | number) => val === '-' || val === '' || val === null || val === undefined ? { background: TDB_STATUS_COLORS.missing } : {};
 
 interface Ecole { CODE_ETAB: number; NOM_ETAB: string; SECTEUR: number; }
 
@@ -66,7 +68,7 @@ const s = {
   gris: { background: '#e5e5e5', textAlign: 'center' as const, fontWeight: 'bold' as const },
   td: { padding: '2px 4px', verticalAlign: 'middle' as const, fontSize: '10px', border: '1px solid #555' },
   th: { textAlign: 'center' as const, fontWeight: 'bold' as const, fontSize: '10px', padding: '2px 4px', border: '1px solid #555' },
-  mena: { background: 'rgba(255, 0, 0, 0.75)', fontWeight: 700 as const, color: '#fff' },
+  mena: { background: TDB_STATUS_COLORS.attention, fontWeight: 700 as const, color: '#fff' },
 };
 
 const TDBEcole = () => {
@@ -269,8 +271,8 @@ const TDBEcole = () => {
         </div>
 
         <div style={{ textAlign: 'center', marginTop: '5px', fontSize: '10px' }}>
-          {[{ c: '#7CB5EC', l: 'Données manquante(s)' }, { c: '#ffff00', l: 'À vérifier' }, { c: 'rgba(255,0,0,0.75)', l: 'Attention' }].map((it) => (
-            <span key={it.l} style={{ display: 'inline-block', marginRight: '12px' }}><span style={{ display: 'inline-block', width: '14px', height: '14px', background: it.c, verticalAlign: 'middle', marginRight: '4px' }} /> {it.l}</span>
+          {TDB_LEGEND.map((item) => (
+            <span key={item.label} style={{ display: 'inline-block', marginRight: '12px' }}><span style={{ display: 'inline-block', width: '14px', height: '14px', background: item.color, verticalAlign: 'middle', marginRight: '4px' }} /> {item.label}</span>
           ))}
         </div>
 
@@ -284,14 +286,14 @@ const TDBEcole = () => {
                 <td style={{ width: '50%', verticalAlign: 'top', paddingRight: '2px' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
                     <thead>
-                      <tr style={s.gris}><th colSpan={4} style={s.th}>Taux d'abandon</th></tr>
+                      <tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="abandon">Taux d'abandon</IndicatorFormula></th></tr>
                       <tr><th style={{ ...s.th, width: '34%' }}>Classe</th>{labels.map(l => <th key={l} style={{ ...s.th, width: '22%', fontSize: '9px' }}>{l}</th>)}</tr>
                     </thead>
                     <tbody>
                       {(() => {
                         const rowsByNiveau: Record<string, Array<[string,string,string,string,string]>> = {
                           primaire: [['T1→T2','eff_t1','eff_t2','red_t1','red_t2'],['T2→T3','eff_t2','eff_t3','red_t2','red_t3'],['T3→T4','eff_t3','eff_t4','red_t3','red_t4'],['T4→T5','eff_t4','eff_t5','red_t4','red_t5']],
-                          college: [['6e→5e','eff_t1','eff_t2','red_t1','red_t2'],['5e→4e','eff_t2','eff_t3','red_t2','red_t3'],['4e→3e','eff_t3','eff_t4','red_t3','red_t4']],
+                          college: [['T6→T7','eff_t1','eff_t2','red_t1','red_t2'],['T7→T8','eff_t2','eff_t3','red_t2','red_t3'],['T8→T9','eff_t3','eff_t4','red_t3','red_t4']],
                           lycee:   [['2nde→1ère','eff_t1','eff_t2','red_t1','red_t2'],['1ère→Tle','eff_t2','eff_t3','red_t2','red_t3']],
                         };
                         const rows = rowsByNiveau[selectedNiveau];
@@ -315,14 +317,14 @@ const TDBEcole = () => {
                 <td style={{ width: '50%', verticalAlign: 'top', paddingLeft: '2px' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
                     <thead>
-                      <tr style={s.gris}><th colSpan={4} style={s.th}>Pourcentage des redoublants</th></tr>
+                      <tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="redoublement">Pourcentage des redoublants</IndicatorFormula></th></tr>
                       <tr><th style={{ ...s.th, width: '34%' }}>Classe</th>{labels.map(l => <th key={l} style={{ ...s.th, width: '22%', fontSize: '9px' }}>{l}</th>)}</tr>
                     </thead>
                     <tbody>
                       {(() => {
                         const redRowsByNiveau: Record<string, Array<[string, number]>> = {
                           primaire: [['T1',1],['T2',2],['T3',3],['T4',4]],
-                          college: [['6e',1],['5e',2],['4e',3],['3e',4]],
+                          college: [['T6',1],['T7',2],['T8',3],['T9',4]],
                           lycee:   [['2nde',1],['1ère',2],['Tle',3]],
                         };
                         return redRowsByNiveau[selectedNiveau].map(([label, idx]: any) => {
@@ -348,7 +350,7 @@ const TDBEcole = () => {
                 <td style={{ width: '50%', verticalAlign: 'top', paddingRight: '2px' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
                     <thead>
-                      <tr style={s.gris}><th colSpan={4} style={s.th}>Taux de rétention</th></tr>
+                      <tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="retention">Taux de rétention</IndicatorFormula></th></tr>
                       <tr><th style={{ ...s.th, width: '34%' }}>Niveau</th>{labels.map(l => <th key={l} style={{ ...s.th, width: '22%', fontSize: '9px' }}>{l}</th>)}</tr>
                     </thead>
                     <tbody>
@@ -374,7 +376,7 @@ const TDBEcole = () => {
                 </td>
                 <td style={{ width: '50%', verticalAlign: 'top', paddingLeft: '2px' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
-                    <thead><tr style={s.gris}><th colSpan={4} style={s.th}>Pourcentage de Redoublants par genre</th></tr></thead>
+                    <thead><tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="redGenre">Pourcentage de Redoublants par genre</IndicatorFormula></th></tr></thead>
                     <tbody>
                       {(() => {
                         const rValG = (lvl: any) => pctVal(lvl.ressources?.red_g, lvl.ressources?.nbr_eleve_g);
@@ -486,7 +488,7 @@ const TDBEcole = () => {
                     <tbody>
                       {subjects.map(([label, smKey, noteKey, isSub]) => (
                         <tr key={label}>
-                          {isSub ? <td colSpan={2} style={{ ...s.td, paddingLeft: '10px' }}>{label}</td> : <th colSpan={2} style={{ ...s.td, textAlign: 'left', fontWeight: 'bold' }}>{label}</th>}
+                          {isSub ? <td colSpan={2} style={{ ...s.td, paddingLeft: '10px' }}><IndicatorFormula formulaKey="exam">{label}</IndicatorFormula></td> : <th colSpan={2} style={{ ...s.td, textAlign: 'left', fontWeight: 'bold' }}><IndicatorFormula formulaKey="exam">{label}</IndicatorFormula></th>}
                           {[e, z, c].map((lvl, i) => {
                             const x = lvl?.[examKey] || {};
                             return [
@@ -501,7 +503,7 @@ const TDBEcole = () => {
 
                   <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '4px' }} border={1} cellPadding={1} cellSpacing={0}>
                     <thead>
-                      <tr style={s.gris}><th colSpan={4} style={s.th}>Pourcentage des admis au {examLabel}</th></tr>
+                      <tr style={s.gris}><th colSpan={4} style={s.th}> <IndicatorFormula formulaKey="admission">{`Pourcentage des admis au ${examLabel}`}</IndicatorFormula></th></tr>
                       <tr><th style={{ ...s.th, width: '34%' }}>Genre</th>{labels.map(l => <th key={l} style={{ ...s.th, width: '22%', fontSize: '9px' }}>{l}</th>)}</tr>
                     </thead>
                     <tbody>
@@ -538,7 +540,7 @@ const TDBEcole = () => {
                     ["FRAM non subventionnés", [fmt(e.personnel?.non_sub), fmt(z.personnel?.non_sub), fmt(c.personnel?.non_sub)]],
                     [selectedNiveau === 'college' ? 'Nombre de sections' : 'Classes pédagogiques', [fmt(e.sections?.nbr_section), fmt(z.sections?.nbr_section), fmt(c.sections?.nbr_section)]],
                   ].map(([label, vals]: any) => (
-                    <tr key={label}><td style={s.td}>{label}</td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
@@ -559,7 +561,7 @@ const TDBEcole = () => {
                     ["Existence de l'électricité / Pourcentage d'écoles avec électricité", [schoolPresence(e.ressources?.etab_elec), pct(z.ressources?.etab_elec, z.ressources?.nbr_etab), pct(c.ressources?.etab_elec, c.ressources?.nbr_etab)]],
                     ["Nombre d'enfants déscolarisés et non scolarisés", ['-', '-', '-']],
                   ]).map(([label, vals]: any) => (
-                    <tr key={label}><td style={s.td}>{label}</td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
@@ -590,7 +592,7 @@ const TDBEcole = () => {
                     ["Nombre d'élèves par manuel Français", [ratio(e.ressources?.nbr_eleve, e.manuels?.francais), ratio(z.ressources?.nbr_eleve, z.manuels?.francais), ratio(c.ressources?.nbr_eleve, c.manuels?.francais)]],
                     ['Caisse école par élève', [ratio(e.ressources?.caisse_ecole, e.ressources?.nbr_eleve), ratio(z.ressources?.caisse_ecole, z.ressources?.nbr_eleve), ratio(c.ressources?.caisse_ecole, c.ressources?.nbr_eleve)]],
                   ]).map(([label, vals]: any) => (
-                    <tr key={label}><td style={s.td}>{label}</td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
@@ -600,7 +602,7 @@ const TDBEcole = () => {
           </tr></tbody>
         </table>
 
-        <div style={s.titre}>Efficience</div>
+        <div style={s.titre}><IndicatorFormula formulaKey="efficiency">Efficience</IndicatorFormula></div>
         <div style={{ border: '1px solid #000', padding: 10 }}>
           <EfficienceGrid
             entity={e}
@@ -721,7 +723,7 @@ const TDBEcole = () => {
           </Button>
         }
         tabs={[
-          { value: 'tdb', label: 'Tableau de bord', content: renderTdb() },
+          { value: 'tdb', label: 'Tableau de bord', content: <IndicatorFormulaScope scope="ecole" cycle={selectedNiveau}>{renderTdb()}</IndicatorFormulaScope> },
         ]}
 
       />

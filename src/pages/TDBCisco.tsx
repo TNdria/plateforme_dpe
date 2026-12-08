@@ -8,6 +8,7 @@ import { dashboardApi, tdbApi, Dren, Cisco } from '@/services/api';
 import { printTdb } from '@/utils/printTdb';
 import { GenderLabel } from '@/components/score/GenderRow';
 import { TDBShell } from '@/components/tdb/TDBShell';
+import { IndicatorFormula, IndicatorFormulaScope } from '@/components/tdb/IndicatorFormula';
 import { TDBImportDialog } from '@/components/tdb/TDBImportDialog';
 import { DisparityIcon } from '@/components/score/DisparityIcon';
 import { EfficienceGrid, efficienceScores } from '@/components/tdb/EfficienceGrid';
@@ -15,6 +16,7 @@ import { tdbEntityName } from '@/utils/tdbEfficience';
 import { GoulotBars, buildGoulotItems, pctSansDiplome } from '@/components/tdb/GoulotBars';
 import { TDBDiagnosticReport } from '@/components/tdb/TDBDiagnosticReport';
 import DataActionsBar from '@/components/admin/DataActionsBar';
+import { TDB_LEGEND, TDB_STATUS_COLORS } from '@/utils/tdbColors';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   ScatterChart, Scatter, Cell, ResponsiveContainer, LabelList, ReferenceLine
@@ -26,7 +28,7 @@ const pct = (num: any, den: any, dec = 1) => { const n = Number(num), d = Number
 const pctVal = (num: any, den: any) => { const n = Number(num), d = Number(den); if (!d || isNaN(n) || isNaN(d)) return 0; return Number((n / d * 100).toFixed(1)); };
 const ratio = (num: any, den: any, dec = 1) => { const n = Number(num), d = Number(den); if (!d || isNaN(n) || isNaN(d)) return '-'; return (n / d).toFixed(dec); };
 const ratioVal = (num: any, den: any) => { const n = Number(num), d = Number(den); if (!d || isNaN(n) || isNaN(d)) return 0; return Number((n / d).toFixed(2)); };
-const manq = (val: string | number) => val === '-' || val === '' || val === null || val === undefined ? { background: '#7CB5EC' } : {};
+const manq = (val: string | number) => val === '-' || val === '' || val === null || val === undefined ? { background: TDB_STATUS_COLORS.missing } : {};
 
 interface TdbData {
   names: { CISCO: string; DREN: string };
@@ -41,7 +43,7 @@ interface TdbData {
 const DC = ({ v, style = {} }: { v: any; style?: React.CSSProperties }) => {
   const val = v === null || v === undefined ? '-' : String(v);
   const isMissing = val === '-' || val === '';
-  return <td style={{ padding: '3px', verticalAlign: 'middle', fontSize: '11px', border: '1px solid #333', textAlign: 'right', ...(isMissing ? { background: '#7CB5EC' } : {}), ...style }}>{val}</td>;
+  return <td style={{ padding: '3px', verticalAlign: 'middle', fontSize: '11px', border: '1px solid #333', textAlign: 'right', ...(isMissing ? { background: TDB_STATUS_COLORS.missing } : {}), ...style }}>{val}</td>;
 };
 
 // ===== Reusable styled components matching cisco.html =====
@@ -54,9 +56,9 @@ const styles = {
   item: { font: '10px verdana', padding: '3px' },
   td: { padding: '3px', verticalAlign: 'middle' as const, fontSize: '11px', border: '1px solid #333' },
   th: { textAlign: 'center' as const, fontWeight: 'bold', fontSize: '11px', padding: '3px', border: '1px solid #333' },
-  mena: { background: 'rgba(255, 0, 0, 0.75)', fontWeight: 700, color: '#fff' },
-  mavo: { background: '#ffff00' },
-  manquant: { background: '#7CB5EC' },
+  mena: { background: TDB_STATUS_COLORS.attention, fontWeight: 700, color: '#fff' },
+  mavo: { background: TDB_STATUS_COLORS.review },
+  manquant: { background: TDB_STATUS_COLORS.missing },
   manga: { background: '#f1f1f1' },
 };
 
@@ -190,9 +192,11 @@ const TDBCisco = () => {
             </tbody>
           </table>
           <div style={{ textAlign: 'center', marginTop: '5px', fontSize: '10px' }}>
-            <span style={{ display: 'inline-block', marginRight: '12px' }}><span style={{ display: 'inline-block', width: '14px', height: '14px', background: '#7CB5EC', verticalAlign: 'middle', marginRight: '4px' }}></span> Données manquante(s)</span>
-            <span style={{ display: 'inline-block', marginRight: '12px' }}><span style={{ display: 'inline-block', width: '14px', height: '14px', background: '#ffff00', verticalAlign: 'middle', marginRight: '4px' }}></span> À vérifier</span>
-            <span style={{ display: 'inline-block' }}><span style={{ display: 'inline-block', width: '14px', height: '14px', background: 'rgba(255,0,0,0.75)', verticalAlign: 'middle', marginRight: '4px' }}></span> Attention</span>
+            {TDB_LEGEND.map((item) => (
+              <span key={item.label} style={{ display: 'inline-block', marginRight: '12px' }}>
+                <span style={{ display: 'inline-block', width: '14px', height: '14px', background: item.color, verticalAlign: 'middle', marginRight: '4px' }} /> {item.label}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -211,7 +215,7 @@ const TDBCisco = () => {
                       <td style={{ width: '50%', verticalAlign: 'top' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={2} cellSpacing={0}>
                           <thead>
-                            <tr style={styles.gris}><th colSpan={4} style={styles.th}>Taux d'abandon</th></tr>
+                            <tr style={styles.gris}><th colSpan={4} style={styles.th}><IndicatorFormula formulaKey="abandon">Taux d'abandon</IndicatorFormula></th></tr>
                             <tr>
                               <th style={{ ...styles.th, width: '34%' }}>Classe</th>
                               <th style={{ ...styles.th, width: '22%', fontSize: '10px' }}>CISCO</th>
@@ -222,10 +226,10 @@ const TDBCisco = () => {
                           <tbody>
                             <tr><td colSpan={4}>&nbsp;</td></tr>
                             {[
-                              ['CP1->CP2', 'eff_t1', 'eff_t2', 'red_t1', 'red_t2'],
-                              ['CP2->CE', 'eff_t2', 'eff_t3', 'red_t2', 'red_t3'],
-                              ['CE->CM1', 'eff_t3', 'eff_t4', 'red_t3', 'red_t4'],
-                              ['CM1->CM2', 'eff_t4', 'eff_t5', 'red_t4', 'red_t5'],
+                              ['T1->T2', 'eff_t1', 'eff_t2', 'red_t1', 'red_t2'],
+                              ['T2->T3', 'eff_t2', 'eff_t3', 'red_t2', 'red_t3'],
+                              ['T3->T4', 'eff_t3', 'eff_t4', 'red_t3', 'red_t4'],
+                              ['T4->T5', 'eff_t4', 'eff_t5', 'red_t4', 'red_t5'],
                             ].map(([label, from, to, redFrom, redTo]) => {
                               const ab = (lvl: any) => {
                                 const effFrom = Number(lvl.ressources[from]||0);
@@ -264,7 +268,7 @@ const TDBCisco = () => {
                       <td style={{ width: '50%', verticalAlign: 'top' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={2} cellSpacing={0}>
                           <thead>
-                            <tr style={styles.gris}><th colSpan={4} style={styles.th}>Pourcentage des redoublants</th></tr>
+                            <tr style={styles.gris}><th colSpan={4} style={styles.th}><IndicatorFormula formulaKey="redoublement">Pourcentage des redoublants</IndicatorFormula></th></tr>
                             <tr>
                               <th style={{ ...styles.th, width: '34%' }}>&nbsp;</th>
                               <th style={{ ...styles.th, width: '22%', fontSize: '10px' }}>CISCO</th>
@@ -274,7 +278,7 @@ const TDBCisco = () => {
                           </thead>
                           <tbody>
                             <tr><td colSpan={4}>&nbsp;</td></tr>
-                            {[['CP1→CP2',1],['CP2→CE',2],['CE→CM1',3],['CM1→CM2',4]].map(([label, idx]: any) => {
+                            {[['T1→T2',1],['T2→T3',2],['T3→T4',3],['T4→T5',4]].map(([label, idx]: any) => {
                               const k = `red_t${idx}`, ke = `eff_t${idx}`;
                               const vc = pct(c.ressources[k], c.ressources[ke], 0);
                               const vd = pct(d.ressources[k], d.ressources[ke], 0);
@@ -312,7 +316,7 @@ const TDBCisco = () => {
                       <td style={{ width: '50%', verticalAlign: 'top' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
                           <thead>
-                            <tr style={styles.gris}><th colSpan={4} style={styles.th}>Taux de rétention par genre</th></tr>
+                            <tr style={styles.gris}><th colSpan={4} style={styles.th}><IndicatorFormula formulaKey="retention">Taux de rétention par genre</IndicatorFormula></th></tr>
                           </thead>
                           <tbody>
                             {(() => {
@@ -366,7 +370,7 @@ const TDBCisco = () => {
                       <td style={{ width: '50%', verticalAlign: 'top' }}>
                         <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
                           <thead>
-                            <tr style={styles.gris}><th colSpan={4} style={styles.th}>Pourcentage des redoublants par genre</th></tr>
+                            <tr style={styles.gris}><th colSpan={4} style={styles.th}><IndicatorFormula formulaKey="redGenre">Pourcentage des redoublants par genre</IndicatorFormula></th></tr>
                           </thead>
                           <tbody>
                             {(() => {
@@ -458,8 +462,8 @@ const TDBCisco = () => {
                         const cN = noteFmt(c.cepe?.[noteKey], c.cepe), dN = noteFmt(d.cepe?.[noteKey], d.cepe), mN = noteFmt(m.cepe?.[noteKey], m.cepe);
                         return (
                           <tr key={label}>
-                            {isSub ? <td colSpan={2} style={{ ...styles.td, paddingLeft: '10px' }}>{label}</td>
-                              : <th colSpan={2} style={{ ...styles.td, textAlign: 'left', fontWeight: 'bold' }}>{label}</th>}
+                            {isSub ? <td colSpan={2} style={{ ...styles.td, paddingLeft: '10px' }}><IndicatorFormula formulaKey="exam">{label}</IndicatorFormula></td>
+                              : <th colSpan={2} style={{ ...styles.td, textAlign: 'left', fontWeight: 'bold' }}><IndicatorFormula formulaKey="exam">{label}</IndicatorFormula></th>}
                             <td style={{ ...styles.td, textAlign: 'center', ...manq(cSm) }}>{cSm}</td>
                             <td style={{ ...styles.td, textAlign: 'center', ...manq(cN) }}>{cN}</td>
                             <td style={{ ...styles.td, textAlign: 'center', ...manq(dSm) }}>{dSm}</td>
@@ -486,7 +490,7 @@ const TDBCisco = () => {
                 {/* Pourcentage des admis CEPE */}
                 <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '5px' }} border={1} cellPadding={1} cellSpacing={0}>
                   <thead>
-                    <tr style={styles.gris}><th colSpan={4} style={styles.th}>Pourcentage des admis au CEPE (admis/inscrit en CM2)</th></tr>
+                    <tr style={styles.gris}><th colSpan={4} style={styles.th}><IndicatorFormula formulaKey="admission">Pourcentage des admis au CEPE (admis/inscrit en T5)</IndicatorFormula></th></tr>
                   </thead>
                   <tbody>
                     {(() => {
@@ -553,7 +557,7 @@ const TDBCisco = () => {
                       ['FRAM non subventionnés', [fmt(c.personnel.non_sub), fmt(d.personnel.non_sub), fmt(m.personnel.non_sub)]],
                       ['Nombre de classes pédagogiques', [fmt(c.sections.nbr_section), fmt(d.sections.nbr_section), fmt(m.sections.nbr_section)]],
                     ].map(([label, vals]: any) => (
-                      <tr key={label}><td style={styles.td}>{label}</td>{vals.map((v: string, i: number) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                      <tr key={label}><td style={styles.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     ))}
                   </tbody>
                 </table>
@@ -574,7 +578,7 @@ const TDBCisco = () => {
                       ['% écoles avec électricité', [pct(c.ressources.etab_elec, c.ressources.nbr_etab, 0), pct(d.ressources.etab_elec, d.ressources.nbr_etab, 0), pct(m.ressources.etab_elec, m.ressources.nbr_etab, 0)]],
                       ['% fokontany avec EPP', ['-', '-', '-']],
                     ].map(([label, vals]: any) => (
-                      <tr key={label}><td style={styles.td}>{label}</td>{vals.map((v: string, i: number) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                      <tr key={label}><td style={styles.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     ))}
                   </tbody>
                 </table>
@@ -600,12 +604,12 @@ const TDBCisco = () => {
                       ['Filles / latrine fille', [ratio(c.ressources.nbr_eleve_f, c.places.latrines_fille, 0), ratio(d.ressources.nbr_eleve_f, d.places.latrines_fille, 0), ratio(m.ressources.nbr_eleve_f, m.places.latrines_fille, 0)]],
                       ['Élèves / manuel Malagasy', [ratio(c.ressources.nbr_eleve, c.manuels?.malagasy, 0), ratio(d.ressources.nbr_eleve, d.manuels?.malagasy, 0), ratio(m.ressources.nbr_eleve, m.manuels?.malagasy, 0)]],
                     ].map(([label, vals]: any) => (
-                      <tr key={label}><td style={styles.td}>{label}</td>{vals.map((v: string, i: number) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                      <tr key={label}><td style={styles.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     ))}
-                    <tr><td style={{ ...styles.td, paddingLeft: '10px' }}>-Mathématique</td>{[ratio(c.ressources.nbr_eleve, c.manuels?.maths, 0), ratio(d.ressources.nbr_eleve, d.manuels?.maths, 0), ratio(m.ressources.nbr_eleve, m.manuels?.maths, 0)].map((v, i) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
-                    <tr><td style={{ ...styles.td, paddingLeft: '10px' }}>-Français</td>{[ratio(c.ressources.nbr_eleve, c.manuels?.francais, 0), ratio(d.ressources.nbr_eleve, d.manuels?.francais, 0), ratio(m.ressources.nbr_eleve, m.manuels?.francais, 0)].map((v, i) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr><td style={{ ...styles.td, paddingLeft: '10px' }}><IndicatorFormula>-Mathématique</IndicatorFormula></td>{[ratio(c.ressources.nbr_eleve, c.manuels?.maths, 0), ratio(d.ressources.nbr_eleve, d.manuels?.maths, 0), ratio(m.ressources.nbr_eleve, m.manuels?.maths, 0)].map((v, i) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr><td style={{ ...styles.td, paddingLeft: '10px' }}><IndicatorFormula>-Français</IndicatorFormula></td>{[ratio(c.ressources.nbr_eleve, c.manuels?.francais, 0), ratio(d.ressources.nbr_eleve, d.manuels?.francais, 0), ratio(m.ressources.nbr_eleve, m.manuels?.francais, 0)].map((v, i) => <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     <tr style={styles.gris}><td colSpan={4} style={{ ...styles.td, fontWeight: 'bold' }}>Ressources financières par élève</td></tr>
-                    <tr><td style={styles.td}>Caisse école</td>{[c, d, m].map((l, i) => { const v = ratio(l.ressources?.caisse_ecole, l.ressources?.nbr_eleve, 0); return <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>; })}</tr>
+                    <tr><td style={styles.td}><IndicatorFormula>Caisse école</IndicatorFormula></td>{[c, d, m].map((l, i) => { const v = ratio(l.ressources?.caisse_ecole, l.ressources?.nbr_eleve, 0); return <td key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>; })}</tr>
                   </tbody>
                 </table>
                 
@@ -622,10 +626,10 @@ const TDBCisco = () => {
           <div ref={(el) => { sectionRefs.current[2] = el; }} style={{ padding: '10px', background: '#fff' }}>
         <div style={styles.titreIndicateur}><b>Goulot d'Étranglement&nbsp;&nbsp;et&nbsp;&nbsp;Efficience</b></div>
         <div style={{ marginBottom: 8 }}>
-          <GoulotBars items={buildGoulotItems(c, 'cepe', 't5')} />
+          <GoulotBars items={buildGoulotItems(c, 'cepe', 't5')} renderLabel={(name) => <IndicatorFormula>{name}</IndicatorFormula>} />
         </div>
         <div style={{ border: '1px solid #000', padding: 10 }}>
-          <h4 style={{ textAlign: 'center', fontSize: 12, fontWeight: 'bold', marginBottom: 8 }}>Efficience — votre CISCO parmi les CISCO de la DREN</h4>
+          <h4 style={{ textAlign: 'center', fontSize: 12, fontWeight: 'bold', marginBottom: 8 }}><IndicatorFormula formulaKey="efficiency">Efficience — votre CISCO parmi les CISCO de la DREN</IndicatorFormula></h4>
           <EfficienceGrid
             entity={c}
             scope="cisco"
@@ -713,7 +717,7 @@ const TDBCisco = () => {
             Appliquer
           </Button>
         }
-        tabs={[{ value: 'tdb', label: 'Tableau de bord', content: <div ref={printRef}>{renderTdb()}</div> }]}
+        tabs={[{ value: 'tdb', label: 'Tableau de bord', content: <IndicatorFormulaScope scope="cisco"><div ref={printRef}>{renderTdb()}</div></IndicatorFormulaScope> }]}
       />
       {previewUrl && (
         <PDFViewer
