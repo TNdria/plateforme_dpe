@@ -23,11 +23,12 @@ import {
   getAccessibiliteSite, getDistancePlusProche, premierNonVide,
   getSousTypeKey, getLibelleTypeDemande, mapNiveau, getLocalisationValue,
   getLatitude, getLongitude, normaliserEvolutionPourAffichage,
-  getVillageNonEligible, getZoneProposee, filtrerAireRecrutementVoronoi,
+  getVillageNonEligible, getZoneProposee,
+  getPersonnelDetailAnalyse, filtrerAireRecrutementVoronoi,
 } from "@/utils/demandeHelpers";
 
 import {
-  NIVEAU_COLONNES_EFFECTIF, PROXIMITE_CONFIG, CLES_INFO_INTERNES,
+  NIVEAU_COLONNES_EFFECTIF, PROXIMITE_CONFIG,
   COLONNES_PROCHES, COLONNES_PERSONNEL_ORS,
   getColonnesAireParNiveau, getTitreAireParNiveau, getColonnesEnseignantParNiveau,
 } from "./ConstantesColonnes";
@@ -36,11 +37,21 @@ import AnalyseInline, { normaliserStatutAnalyse } from "./AnalyseInline";
 import { InfoRow, DataTable, dateFR } from "./InfoRowEtDataTable";
 import DemandeLocalisationMap from "./DemandeLocalisationMap";
 import BoutonFicheTechnique from "./BoutonFicheTechnique";
-import BoutonProjetDecision from "./BoutonProjetDecision"; // ✅ IMPORT AJOUTÉ
+import BoutonProjetDecision from "./BoutonProjetDecision";
 
 const NAVY = "bg-[#2f4a8a]";
 const CARTE = "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-sm rounded-xl";
 const LABEL_SECTION = "text-[11px] font-semibold tracking-wider uppercase text-muted-foreground";
+
+const COLONNES_PERSONNEL_RENSEIGNEMENT = [
+  { key: "nom", label: "NOM ET PRÉNOMS" },
+  { key: "fonction", label: "FONCTION" },
+  { key: "statut", label: "STATUT" },
+  { key: "date_entree", label: "DATE D'ENTRÉE DANS L'ADMINISTRATION" },
+  { key: "diplome_academique", label: "DIPLÔME ACADÉMIQUE" },
+  { key: "diplome_pedagogique", label: "DIPLÔME PÉDAGOGIQUE" },
+  { key: "matiere", label: "MATIÈRE ENSEIGNÉE" },
+];
 
 function _coordonnees(obj) {
   if (!obj) return null;
@@ -55,18 +66,14 @@ function calculerDirection(origine, destination) {
   const o = _coordonnees(origine);
   const d = _coordonnees(destination);
   if (!o || !d) return null;
-
   const toRad = (v) => (v * Math.PI) / 180;
   const lat1 = toRad(o.lat);
   const lat2 = toRad(d.lat);
   const dLon = toRad(d.lng - o.lng);
-
   const y = Math.sin(dLon) * Math.cos(lat2);
   const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-
   const angle = (Math.atan2(y, x) * 180) / Math.PI;
   const normalise = (angle + 360) % 360;
-
   const directions = ["Nord", "Nord-Est", "Est", "Sud-Est", "Sud", "Sud-Ouest", "Ouest", "Nord-Ouest"];
   return directions[Math.round(normalise / 45) % 8];
 }
@@ -85,17 +92,13 @@ function genererLibelleZoneEligible(zone, villageNonEligible, villageReference) 
   const morceaux = [];
   if (zone.nom) morceaux.push(`point centroïde (${zone.nom})`);
   else morceaux.push("point centroïde (sans nom)");
-
   const origine = villageNonEligible || villageReference;
   const direction = calculerDirection(origine, zone);
   if (direction) morceaux.push(`au ${direction.toLowerCase()}`);
-
   const distanceTxt = formaterDistance(zone);
   const nomVillage = (villageNonEligible && villageNonEligible.nom) || (villageReference && villageReference.nom) || "—";
-
   if (distanceTxt) morceaux.push(`${distanceTxt} par rapport au village ${nomVillage} sélectionné non éligible`);
   else morceaux.push(`par rapport au village ${nomVillage} sélectionné non éligible`);
-
   return morceaux.join(", ");
 }
 
@@ -143,6 +146,7 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
       const base = buildAnalyseContext({
         details: demande,
         enseignants: getEnseignantsAnalyse(demande),
+        personnelDetail: getPersonnelDetailAnalyse(demande),
         infoComplementaire: getInfoComplementaireAnalyse(demande),
         etablissementsProches: getEtablissementsProchesAnalyse(demande),
         aireRecrutement: getAireRecrutementAnalyse(demande),
@@ -207,6 +211,33 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
   const vueCarteRef = useRef(null);
   useEffect(() => { vueCarteRef.current = null; }, [demande]);
 
+  const personnelRenseignement = useMemo(() => {
+    if (!demande) return [];
+    const personnelDetail = getPersonnelDetailAnalyse(demande);
+
+    if (Array.isArray(personnelDetail) && personnelDetail.length > 0) {
+      return personnelDetail.map((p, i) => {
+        const nom = p?.nom_enseignant || p?.nom_prenoms || p?.nomPrenoms || [p?.nom, p?.prenoms].filter(Boolean).join(" ") || "—";
+        const dateEntree = p?.agent_etat_entree_administration || p?.date_entree_admin || p?.date_entree || p?.date_entree_administration || p?.date_entree_dans_administration || "—";
+
+        const matieres = [p?.matiere_enseignee_1, p?.matiere_enseignee_2, p?.matiere_enseignee_3].filter((m) => m !== null && m !== undefined && String(m).trim() !== "");
+        const matiere = matieres.length ? matieres.join(", ") : Array.isArray(p?.matieres) ? p.matieres.join(", ") : p?.matiere_enseignee ?? p?.matiere ?? p?.matieres ?? "—";
+
+        return {
+          id: i,
+          nom: `${i + 1}. ${String(nom).toUpperCase()}`,
+          fonction: p?.fonction || p?.poste || "—",
+          statut: p?.statut ?? p?.statut2 ?? "—",
+          date_entree: dateEntree || "—",
+          diplome_academique: p?.diplome_academique || "—",
+          diplome_pedagogique: p?.diplome_pedagogique || "—",
+          matiere: matiere,
+        };
+      });
+    }
+    return [];
+  }, [demande]);
+
   if (!ouvert) return null;
 
   const niveauKey = niveauToKey(demande?.niveau_etab || demande?.niveau);
@@ -238,12 +269,7 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
   const aireRecrutement = getAireRecrutementAnalyse(demande);
   const aireSansCoord = demande?.aire_recrutement_sans_coord || [];
 
-  // ✅ Filtrage Voronoï appliqué aux nouvelles créations ET aux régularisations
-  const aireRecrutementAffichee = filtrerAireRecrutementVoronoi(
-    demande,
-    aireRecrutement,
-    etablissementsProches
-  );
+  const aireRecrutementAffichee = filtrerAireRecrutementVoronoi(demande, aireRecrutement, etablissementsProches);
 
   const colonnesAire = getColonnesAireParNiveau(niveauKey);
   const colonnesEnseignant = getColonnesEnseignantParNiveau(niveauKey);
@@ -276,7 +302,7 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
     ...(estNouvelleCreation ? [{ key: "nouvelle_creation", label: estProvisoire ? "Ouverture provisoire" : "Nouvelle création", icon: School }] : []),
     ...(estRegularisation ? [{ key: "regularisation", label: "Régularisation", icon: FileText }] : []),
     { key: "proximite", label: "Proximité", icon: Building2, count: nbProches },
-    { key: "recrutement", label: "Recrutement", icon: Users, count: nbAire },
+    { key: "recrutement", label: "Aire de recrutement", icon: Users, count: nbAire },
     { key: "pieces", label: "Pièces", icon: FileText, count: nbPieces },
   ];
 
@@ -333,7 +359,6 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
                     <p className="text-xs text-muted-foreground hidden sm:block">{analyseValidee ? "Les conditions essentielles sont respectées." : "Certaines conditions ne sont pas respectées."}</p>
                   </div>
                 </div>
-                {/* ✅ AJOUT DU BOUTON PROJET DE DÉCISION À CÔTÉ DE LA FICHE TECHNIQUE */}
                 <div className="flex flex-wrap items-center gap-2">
                   <BoutonProjetDecision demande={demande} analyseValidee={analyseValidee} />
                   <BoutonFicheTechnique demande={demande} analyseValidee={analyseValidee} vueRef={vueCarteRef} />
@@ -447,12 +472,16 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
                           <CardContent><DataTable titre="Évolution des effectifs" colonnes={colonnesEvolution} lignes={evolutionProvisoire} /></CardContent>
                         </Card>
                       )}
-                      {Array.isArray(demande.enseignants) && demande.enseignants.length > 0 && (
+
+                      {personnelRenseignement.length > 0 && (
                         <Card className={CARTE}>
-                          <CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-2"><Users className="h-4 w-4 text-[#2f4a8a] dark:text-blue-300" /> Enseignants</CardTitle></CardHeader>
-                          <CardContent><DataTable titre="Enseignants" colonnes={colonnesEnseignant} lignes={demande.enseignants} /></CardContent>
+                          <CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-2"><Users className="h-4 w-4 text-[#2f4a8a] dark:text-blue-300" /> Renseignement du personnel</CardTitle></CardHeader>
+                          <CardContent>
+                            <DataTable titre="Renseignement du personnel" colonnes={COLONNES_PERSONNEL_RENSEIGNEMENT} lignes={personnelRenseignement} />
+                          </CardContent>
                         </Card>
                       )}
+
                       <AnalyseInline analyse={analyseNormes} ids={["critere-population", "critere-population-scolarisable", "critere-locaux", "critere-enseignants", "critere-enseignants-total", "critere-enseignants-etat", "critere-enseignants-fram"]} titre={estProvisoire ? "Analyse automatique de l'ouverture provisoire" : "Analyse automatique de la nouvelle création"} />
                     </div>
                   )}
@@ -484,17 +513,16 @@ export default function DemandeDetailModal({ ouvert, onClose, chargement, erreur
                           <CardContent><DataTable titre="Personnel existant" colonnes={COLONNES_PERSONNEL_ORS} lignes={demande.personnel_existant} /></CardContent>
                         </Card>
                       )}
-                      {Array.isArray(demande.enseignants) && demande.enseignants.length > 0 && (
+
+                      {personnelRenseignement.length > 0 && (
                         <Card className={CARTE}>
-                          <CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-2"><Users className="h-4 w-4 text-[#2f4a8a] dark:text-blue-300" /> Renseignements du personnel</CardTitle></CardHeader>
+                          <CardHeader className="pb-2"><CardTitle className="text-sm flex items-center gap-2"><Users className="h-4 w-4 text-[#2f4a8a] dark:text-blue-300" /> Renseignement du personnel</CardTitle></CardHeader>
                           <CardContent>
-                            <DataTable titre="Renseignements du personnel" colonnes={colonnesEnseignant} lignes={demande.enseignants.map((p) => {
-                              const dateBrute = premierNonVide(p?.agent_etat_entree_administration, p?.premiere_prise_service_admin, p?.date_entree_administrative, p?.date_entree_enseignante, p?.prise_service_poste_actuel, p?.date_entreeAdmin, p?.date_entree_admin, p?.date_entree, p?.date_entree_administration, p?.date_entree_dans_administration);
-                              return { ...p, date_entreeAdmin: dateBrute || "—", date_entree: dateBrute || "—", agent_etat_entree_administration: dateBrute || "—" };
-                            })} />
+                            <DataTable titre="Renseignement du personnel" colonnes={COLONNES_PERSONNEL_RENSEIGNEMENT} lignes={personnelRenseignement} />
                           </CardContent>
                         </Card>
                       )}
+
                       {Array.isArray(demande.evolution_effectifs) && demande.evolution_effectifs.length > 0 && (
                         <Card className={CARTE}>
                           <CardHeader className="pb-2"><CardTitle className="text-sm">Évolution des effectifs (ORS)</CardTitle></CardHeader>

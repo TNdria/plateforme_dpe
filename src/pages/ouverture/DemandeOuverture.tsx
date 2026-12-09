@@ -175,12 +175,16 @@ export default function DemandeOuverture() {
         );
       case "regularisation":
         return (
-          <StepRegularisation regularisation={regularisation}
+          <StepRegularisation
+            regularisation={regularisation}
+            changeRegularisation={logic.changeRegularisation}
             personnelExistant={personnelExistant}
             personnelDetail={personnelDetail}
             setPersonnelExistant={setPersonnelExistant}
             setPersonnelDetail={setPersonnelDetail}
-            getFieldErrorMessage={getFieldErrorMessage} />
+            getFieldErrorClass={getFieldErrorClass}
+            getFieldErrorMessage={getFieldErrorMessage}
+          />
         );
       case "complementaire":
         return (

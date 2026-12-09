@@ -880,7 +880,14 @@ export function useDemandeOuvertureLogic() {
   const changeInfoComplementaire = (key, value) => { if (!estConnecte) return; setInfoComplementaire((f) => ({ ...f, [key]: value })); clearFieldError(key); };
   const changeChampZap = (key, value) => { if (!estConnecte) return; setChampsZapValeurs((f) => ({ ...f, [key]: value })); clearFieldError(key); };
   const changeEnseignants = (newRows) => { if (!estConnecte) return; setRessources((r) => ({ ...r, enseignants: newRows })); clearFieldError("enseignants"); };
+  const changeRegularisation = (key, value) => {
+    setRegularisation((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
 
+    clearFieldError(key);
+  };
   // ============================================================
   // PIÈCES JOINTES (fiche technique vérifiée par rapport au modèle)
   // ============================================================
@@ -1331,7 +1338,7 @@ export function useDemandeOuvertureLogic() {
             date_ouverture: dateOuvrDetail || prev.date_ouverture,
             nombre_annee: nombreAnneesDetail || prev.nombre_annee,
             type_batiment: detail?.type_batiment ?? detail?.TYPE_BATIMENT ?? prev.type_batiment,
-            surface_terrain: detail?.surface_terrain ?? detail?.SURFACE_TERRAIN ?? prev.surface_terrain,
+            //surface_terrain: detail?.surface_terrain ?? detail?.SURFACE_TERRAIN ?? prev.surface_terrain,
             nbr_batiment: detail?.nombre_batiment ?? detail?.nbr_batiment ?? detail?.NB_BATIMENT ?? prev.nbr_batiment,
           }));
           setLocalisationDetail((prev) => fusionnerLocalisation(detail, prev));
@@ -1425,12 +1432,27 @@ export function useDemandeOuvertureLogic() {
       regularisation, ressources, pieces, cfg, villageLoading,
     }) || []).filter((e) => !(emailVide && e?.field === "email_demandeur"));
 
-    // ✅ Date d'ouverture facultative pour la Régularisation
+    // VALIDATION DES CHAMPS DE RÉGULARISATION
     if (stepId === "regularisation" && form.type_demande === "Régularisation") {
-      const erreursSansDate = errors.filter((e) => e.field !== "date_ouverture");
-      if (erreursSansDate.length !== errors.length) {
-        errors.length = 0;
-        errors.push(...erreursSansDate);
+      // La date d'ouverture reste facultative
+      const erreursSansDate = errors.filter(
+        (e) => e.field !== "date_ouverture"
+      );
+
+      errors.length = 0;
+      errors.push(...erreursSansDate);
+
+      // Surface de terrain obligatoire
+      const surfaceTerrain = String(
+        regularisation?.surface_terrain ?? ""
+      ).trim();
+
+      if (!surfaceTerrain) {
+        errors.push({
+          field: "surface_terrain",
+          message:
+            "Le champ « Surface de terrain (m²) » est obligatoire.",
+        });
       }
     }
 
@@ -1560,7 +1582,10 @@ export function useDemandeOuvertureLogic() {
           nb_salle_classe: ressources.nb_salle_classe,
           type_batiment: ressources.type_batiment,
           nb_tablebanc: ressources.nb_tablebanc,
-          surface_terrain: ressources.surface_terrain,
+          surface_terrain:
+            form.type_demande === "Régularisation"
+              ? regularisation.surface_terrain
+              : ressources.surface_terrain,
           latrine_f: Number(nouvelleCreation.latrine_f) || Number(regularisation.latrine_f) || 0,
           latrine_g: Number(nouvelleCreation.latrine_g) || Number(regularisation.latrine_g) || 0,
           latrine_total: regularisation.latrine_total || 0,
@@ -1702,7 +1727,7 @@ export function useDemandeOuvertureLogic() {
     codeVillageSelectionne,
     zoneProposeeSelectionnee,
     smsNotification,
-    change, changeNouvelleCreation, changeInfoComplementaire, changeChampZap,
+    change, changeNouvelleCreation, changeInfoComplementaire, changeChampZap, changeRegularisation,
     changeEnseignants, changePiece, changeLocalisationDetail, changeLocSelection,
     choisirVillageAlternatif,
     selectionnerEtablissement, goToNext, goToPrev, submit,

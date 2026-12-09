@@ -30,8 +30,10 @@ export const COULEUR_LIGNE_INTERSECTION = "#000000";
 export const COULEUR_VILLAGE_NON_ELIGIBLE = ORS_COLORS.nonEligible;
 export const COULEUR_ZONE_PROPOSEE = ORS_COLORS.eligible;
 
-// Couleur de remplissage de la zone Voronoï du futur établissement (Bleu plus visible)
-export const COULEUR_ZONE_VORONOI = "#60a5fa";
+export const COULEUR_ZONE_VORONOI = "#f1f360";
+
+// Taille de la légende dans la capture (1 = même échelle que le texte ; plus petit = légende plus discrète)
+const ECHELLE_LEGENDE_CAPTURE = 0.75;
 
 const STYLE_COMMUNE = {
   fillColor: ORS_COLORS.limiteDren,
@@ -162,7 +164,7 @@ const analyserVoronoi = (centres, pointsBruts, rKm) => {
       polygones.push({
         positions: poly.map((p) => versLatLng(p.x, p.y)),
         nom: c.nom,
-        // Seul l'index 0 (le futur / demandé établissement) sera colorié en bleu
+        // Seul l'index 0 (le futur / demandé établissement) sera colorié
         isFuture: i === 0,
       });
     }
@@ -513,6 +515,40 @@ function ForceMinZoom({ minZoom }) {
   return null;
 }
 
+// Ajuste la vue de capture pour contenir tous les cercles réglementaires (futur + voisins)
+function AjusterCapture({ cercles, actif }) {
+  const map = useMap();
+  const signature = cercles.map((c) => `${c.center.join(",")}@${c.rKm}`).join("|");
+
+  useEffect(() => {
+    if (!actif || !cercles.length) return;
+
+    let bounds = null;
+    cercles.forEach(({ center, rKm }) => {
+      const b = L.latLng(center[0], center[1]).toBounds(rKm * 2 * 1000);
+      if (bounds) bounds.extend(b);
+      else bounds = L.latLngBounds(b.getSouthWest(), b.getNorthEast());
+    });
+    if (!bounds) return;
+
+    const appliquer = () => {
+      map.invalidateSize(false);
+      map.fitBounds(bounds, {
+        animate: false,
+        paddingTopLeft: [30, 90],     // place pour le titre en haut
+        paddingBottomRight: [30, 30],
+        maxZoom: 17,
+      });
+    };
+
+    appliquer();
+    const timers = [300, 900].map((ms) => setTimeout(appliquer, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [map, actif, signature]);
+
+  return null;
+}
+
 function ExposerCarte({ instanceRef }) {
   const map = useMap();
   useEffect(() => {
@@ -653,6 +689,9 @@ export default function DemandeLocalisationMap({
   const poids = (n) => (avecCapture ? n * k : n);
   const tirets = (s) => (avecCapture ? s.split(" ").map((x) => Number(x) * k).join(" ") : s);
 
+  // Échelle de la légende : réduite en capture pour dégager la carte
+  const echelleLegende = avecCapture ? echelleTexte * ECHELLE_LEGENDE_CAPTURE : 1;
+
   const vueFigee = avecCapture && (!vueInitiale || (vueInitiale?.center && Number.isFinite(vueInitiale?.zoom)));
 
   const demandeContext = {
@@ -716,6 +755,12 @@ export default function DemandeLocalisationMap({
       .filter((p) => Boolean(p.pos));
     return { item, position, points: pointsAire, nbAire: liste.length };
   });
+
+  // Cercles à contenir entièrement dans la capture (futur établissement + voisins)
+  const cerclesCapture = [
+    ...(futurePosition ? [{ center: futurePosition, rKm: rayonNormeKm }] : []),
+    ...voisins.map(({ position }) => ({ center: position, rKm: rayonNormeKm })),
+  ];
 
   const nomNouveau = zoneProposee?.aUnNom ? zoneProposee.nom : (demande?.nom_etab || "Nouvel établissement");
 
@@ -853,7 +898,10 @@ export default function DemandeLocalisationMap({
           )}
           {!avecCapture && <ForceMinZoom minZoom={minZoomCarte} />}
 
-          {/* Couche des Polygones de Voronoï : seule la zone du futur/demandé établissement est coloriée en bleu */}
+          {/* Capture : cadrage automatique pour contenir tous les cercles (futur + voisins) */}
+          {avecCapture && <AjusterCapture actif cercles={cerclesCapture} />}
+
+          {/* Polygones de Voronoï : seule la zone du futur/demandé établissement est coloriée (violet) */}
           {afficherLignes && voronoi && voronoi.polygones && voronoi.polygones.map((poly, index) => (
             <Polygon
               key={`voronoi-poly-${index}`}
@@ -863,7 +911,7 @@ export default function DemandeLocalisationMap({
                 weight: poids(2),
                 opacity: 0.9,
                 fillColor: COULEUR_ZONE_VORONOI,
-                fillOpacity: poly.isFuture ? 0.45 : 0,
+                fillOpacity: poly.isFuture ? 0.35 : 0,
                 fill: poly.isFuture,
               }}
             >
@@ -1124,8 +1172,8 @@ export default function DemandeLocalisationMap({
           className={`absolute top-3 z-[1000] bg-card/95 backdrop-blur-sm rounded-xl border border-border shadow-lg px-3 py-1.5 text-center pointer-events-none ${avecCapture ? "left-3" : "left-16"}`}
           style={{ ...(avecCapture ? { transform: `scale(${echelleTexte})`, transformOrigin: "top left" } : {}) }}
         >
-          <div className="text-xs md:text-sm font-black uppercase leading-tight text-foreground">Analyse spatiale de l'implantation du nouveau {niveauLabel}</div>
-          <div className="text-[11px] md:text-xs font-bold uppercase text-muted-foreground">{zoneProposee && zoneProposee.aUnNom ? zoneProposee.nom : (demande?.nom_etab || "Établissement")}</div>
+          <div className="text-xs md:text-sm font-black uppercase leading-tight text-foreground whitespace-nowrap">Analyse spatiale de l'implantation du nouveau {niveauLabel}</div>
+          <div className="text-[11px] md:text-xs font-bold uppercase text-muted-foreground whitespace-nowrap">{zoneProposee && zoneProposee.aUnNom ? zoneProposee.nom : (demande?.nom_etab || "Établissement")}</div>
         </div>
 
         <style>{`
@@ -1139,9 +1187,10 @@ export default function DemandeLocalisationMap({
           </div>
         )}
 
+        {/* Légende : en capture, plus petite et collée dans le coin bas-gauche */}
         <div
-          className="absolute left-3 bottom-3 z-[1000] bg-card/95 backdrop-blur-sm rounded-xl shadow-lg border border-border min-w-[220px] max-w-[280px] pointer-events-none"
-          style={{ ...(avecCapture ? { transform: `scale(${echelleTexte})`, transformOrigin: "bottom left" } : {}) }}
+          className={`absolute z-[1000] bg-card/95 backdrop-blur-sm rounded-xl shadow-lg border border-border min-w-[220px] max-w-[280px] pointer-events-none ${avecCapture ? "left-1 bottom-1" : "left-3 bottom-3"}`}
+          style={{ ...(avecCapture ? { transform: `scale(${echelleLegende})`, transformOrigin: "bottom left" } : {}) }}
         >
           <div className="px-3 py-2 border-b border-border bg-primary/5 rounded-t-xl">
             <h4 className="font-semibold text-xs text-foreground flex items-center gap-2">
@@ -1166,7 +1215,7 @@ export default function DemandeLocalisationMap({
             {afficherAnalyseSpatiale && afficherLignes && (voronoi || lignesIntersection.length > 0) && (
               <div className="flex items-center gap-2">
                 <span className="inline-block w-3 h-3 border border-black shrink-0" style={{ background: voronoi ? COULEUR_ZONE_VORONOI : "transparent" }} />
-                {voronoi ? "Zone d'influence (Voronoi)" : "Ligne d'intersection"}
+                {voronoi ? "Zone d'influence" : "Ligne d'intersection"}
               </div>
             )}
 

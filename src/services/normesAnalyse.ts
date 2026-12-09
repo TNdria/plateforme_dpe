@@ -408,52 +408,121 @@ function nombreEnfants(details: any, info: any, aire: any[], evolution: any[]) {
 }
 
 function isEtat(e: any) {
-  const v = first(e, ["remunere_etat", "remunere_par_etat", "paye_par_etat", "pris_en_charge_etat", "fonctionnaire", "est_fonctionnaire", "etat", "salarie_etat", "statut_enseignant", "statut", "nombre_fonctionnaire", "nombre_enseignant_fonctionnaire"]);
+  const v = first(e, ["remunere_etat", "remunere_par_etat", "paye_par_etat", "pris_en_charge_etat", "fonctionnaire", "est_fonctionnaire", "etat", "salarie_etat", "statut_enseignant", "statut", "statut2", "nombre_fonctionnaire", "nombre_enseignant_fonctionnaire"]);
   const b = bool(v);
   if (b !== null) return b;
   const s = txt(v);
   return s.includes("fonctionnaire") || s.includes("etat") || s.includes("public") || s.includes("titulaire");
 }
 
-const profil = (e: any) => txt(first(e, ["type", "categorie", "discipline", "matiere", "matiere_enseignee_1", "specialite", "profil", "corps"]));
+const CHAMPS_MATIERES = [
+  "matiere_enseignee_1",
+  "matiere_enseignee_2",
+  "matiere_enseignee_3",
+  "matieres",
+  "matiere_enseignee",
+  "matiere",
+  "discipline",
+  "specialite",
+];
+
+function extraireMatieres(e: any): string[] {
+  if (!e || typeof e !== "object") return [];
+
+  const valeurs: string[] = [];
+  for (const key of CHAMPS_MATIERES) {
+    const value = e[key];
+    if (value === null || value === undefined || value === "") continue;
+
+    if (Array.isArray(value)) {
+      valeurs.push(...value.map((v) => String(v ?? "").trim()).filter(Boolean));
+    } else if (typeof value === "object") {
+      const libelle = first(value, ["code", "libelle", "label", "nom", "matiere"]);
+      if (libelle !== undefined && libelle !== null && String(libelle).trim()) {
+        valeurs.push(String(libelle).trim());
+      }
+    } else {
+      valeurs.push(...String(value).split(/[;,|]/).map((v) => v.trim()).filter(Boolean));
+    }
+  }
+
+  return [...new Set(valeurs)];
+}
+
+const profil = (e: any) =>
+  txt([
+    ...extraireMatieres(e),
+    first(e, ["type", "categorie", "corps", "profil"]),
+  ].filter(Boolean).join(" "));
 
 function scientifique(e: any) {
   const s = profil(e);
-  return s.includes("scient") || s.includes("math") || s.includes("phys") || s.includes("chim") || s.includes("svt");
+  return s.includes("scient") || s.includes("math") || s.includes("phys") ||
+    s.includes("chim") || s.includes("svt") || s.includes("mat");
 }
 
 function litteraire(e: any) {
   const s = profil(e);
-  return s.includes("litter") || s.includes("franc") || s.includes("malg") || s.includes("histo") || s.includes("geo") || s.includes("philo") || s.includes("langue");
+  return s.includes("litter") || s.includes("franc") || s.includes("malg") ||
+    s.includes("histo") || s.includes("geo") || s.includes("philo") ||
+    s.includes("langue") || s.includes("ang");
 }
 
+// Matières obligatoires du lycée : les codes saisis dans le tableau
+// « Renseignement du personnel » sont pris en compte directement.
 const MATIERES_LYCEE = [
-  { code: "math", keys: ["math", "maths", "mathematique"], label: "Mathématiques" },
-  { code: "phys", keys: ["phys", "physique"], label: "Physique" },
-  { code: "svt", keys: ["svt", "science vie", "biologie"], label: "SVT" },
-  { code: "franc", keys: ["franc", "francais"], label: "Français" },
-  { code: "malg", keys: ["malg", "malgache"], label: "Malagasy" },
-  { code: "histo", keys: ["histo", "histoire"], label: "Histoire" },
-  { code: "geo", keys: ["geo", "geographie"], label: "Géographie" },
-  { code: "philo", keys: ["philo", "philosophie"], label: "Philosophie" },
-  { code: "anglais", keys: ["anglais", "angl"], label: "Anglais" },
+  { code: "MAT", aliases: ["mat", "math", "maths", "mathematique", "mathematiques"], label: "Mathématiques" },
+  { code: "PC", aliases: ["pc", "phys", "physique", "physiquechimie"], label: "Physique" },
+  { code: "SVT", aliases: ["svt", "sciencevie", "sciencesvie", "biologie"], label: "SVT" },
+  { code: "FRA", aliases: ["fra", "franc", "francais"], label: "Français" },
+  { code: "MLG", aliases: ["mlg", "malg", "malagasy", "malgache"], label: "Malagasy" },
+  { code: "HG", aliases: ["hg", "histoiregeographie", "histoireetgeographie", "histoiregeo", "histoireetgeo", "geographiehistoire"], label: "Histoire et Géographie" },
+  { code: "PHI", aliases: ["phi", "philo", "philosophie"], label: "Philosophie" },
+  { code: "ANG", aliases: ["ang", "anglais", "angl"], label: "Anglais" },
 ];
 
-function matiereCorrespond(profilTxt: string, keys: string[]) {
-  return keys.some((k) => profilTxt.includes(k));
+function normaliserCodeMatiere(value: any): string {
+  return txt(value).replace(/[^a-z0-9]/g, "");
+}
+
+function matiereCorrespondUneValeur(value: any, aliases: string[]): boolean {
+  const normalisee = normaliserCodeMatiere(value);
+  if (!normalisee) return false;
+
+  return aliases.some((alias) => {
+    // Les codes courts sont acceptés comme valeur exacte ou comme préfixe
+    // d'un libellé (ex. MAT / Mathématiques, PC / Physique).
+    if (normalisee === alias) return true;
+    if (["mat", "pc", "svt", "fra", "mlg", "hg", "phi", "ang"].includes(alias)) {
+      return normalisee.startsWith(alias);
+    }
+    return normalisee.includes(alias);
+  });
+}
+
+function matiereCorrespondEnseignant(enseignant: any, aliases: string[]): boolean {
+  return extraireMatieres(enseignant).some((matiere) =>
+    matiereCorrespondUneValeur(matiere, aliases)
+  );
 }
 
 function couvertureMatieres(enseignants: any[]) {
   const liste = Array.isArray(enseignants) ? enseignants : [];
-  const etat = liste.filter(isEtat);
-  const resultats = [];
-  let toutesCouvertes = true;
-  for (const m of MATIERES_LYCEE) {
-    const couverte = etat.some((e) => matiereCorrespond(profil(e), m.keys));
-    if (!couverte) toutesCouvertes = false;
-    resultats.push({ ...m, couverte });
-  }
-  return { toutesCouvertes, resultats };
+  const etat = liste.filter(estEnseignantEtatLigne);
+  const resultats = MATIERES_LYCEE.map((matiere) => ({
+    ...matiere,
+    // Une matière est couverte dès qu'une ligne d'enseignant État du
+    // renseignement du personnel contient son code ou son libellé.
+    couverte: etat.some((enseignant) =>
+      matiereCorrespondEnseignant(enseignant, matiere.aliases)
+    ),
+  }));
+
+  return {
+    toutesCouvertes: resultats.every((matiere) => matiere.couverte),
+    resultats,
+    nombreEnseignantsEtatAvecMatiere: etat.length,
+  };
 }
 
 function framQualifies(enseignants: any[]) {
@@ -470,16 +539,27 @@ function framQualifies(enseignants: any[]) {
 }
 
 function estEnseignantEtatLigne(e: any): boolean {
-  if (!e) return false;
-  const b = bool(first(e, ["remunere_etat", "remunere_par_etat", "paye_par_etat", "pris_en_charge_etat", "fonctionnaire", "est_fonctionnaire", "salarie_etat"]));
-  if (b === true) return true;
-  if (b === false) return false;
-  const s = txt(first(e, ["statut", "statut_enseignant", "type", "corps", "categorie", "etat"]));
-  if (s.includes("non fonctionnaire") || s.includes("non-fonctionnaire")) return false;
-  if (s.includes("fram") || s.includes("non salarie") || s.includes("non_salarie")) return false;
-  if (s.includes("prive") || s.includes("privee")) return false;
-  if (s.includes("fonctionnaire") || s.includes("etat") || s.includes("public") || s.includes("titulaire") || s.includes("contractuel")) return true;
-  return false;
+  if (!e || typeof e !== "object") return false;
+
+  // Examiner tous les indicateurs : le champ `statut` peut être générique
+  // alors que `statut2` contient précisément « Fonctionnaire » ou « État ».
+  const champsBooleens = [
+    "remunere_etat", "remunere_par_etat", "paye_par_etat",
+    "pris_en_charge_etat", "fonctionnaire", "est_fonctionnaire", "salarie_etat",
+  ];
+  const indicateurs = champsBooleens
+    .map((key) => bool(e[key]))
+    .filter((value) => value !== null);
+  if (indicateurs.includes(true)) return true;
+  if (indicateurs.length > 0 && indicateurs.every((value) => value === false)) return false;
+
+  const statuts = [
+    e.statut, e.statut2, e.statut_enseignant, e.type, e.corps,
+    e.categorie, e.etat, e.mode_recrutement, e.employeur,
+  ].map(txt).filter(Boolean);
+  const texte = statuts.join(" ");
+  if (/non[ -]fonctionnaire|non[ -]salarie|\bfram\b|privee?/.test(texte)) return false;
+  return /fonctionnaire|enseignant[ -]?etat|agent[ -]de[ -]letat|\betat\b|public|titulaire|contractuel/.test(texte);
 }
 
 function enseignantsAnalyse(enseignants: any[], details: any) {
@@ -763,6 +843,7 @@ export function buildAnalyseContext({
   evolutionEffectifs = [],
   pieces = [],
   niveauKey,
+  personnelDetail = [],
 }: any) {
   const d = details || {};
   const info = infoComplementaire || {};
@@ -771,11 +852,18 @@ export function buildAnalyseContext({
   const evolution = Array.isArray(evolutionEffectifs) ? evolutionEffectifs : [];
 
   const ensListe = Array.isArray(enseignants) ? enseignants : [];
+  const personnelTableau = Array.isArray(personnelDetail) && personnelDetail.length
+    ? personnelDetail
+    : Array.isArray(d?.personnel_detail) ? d.personnel_detail
+    : Array.isArray(d?.personnelDetail) ? d.personnelDetail
+    : [];
   const ens = enseignantsAnalyse(ensListe, d);
   const dist = distancePlusProche(info, proches);
   const distM = distancePlusProcheM(info, proches);
   const evo = evolutionPositive(evolution);
-  const couverture = couvertureMatieres(ensListe);
+  // La couverture des matières est calculée à partir des mêmes lignes que
+  // le tableau « Renseignement du personnel », et non des seuls agrégats.
+  const couverture = couvertureMatieres([...personnelTableau, ...ensListe]);
 
   const sousTypeProvisoire = estSousTypeProvisoire(d);
   const sousTypeCreation = estSousTypeCreation(d);

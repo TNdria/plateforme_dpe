@@ -31,6 +31,13 @@ const NAVY = "bg-[#2f4a8a]";
 
 const ZOOM_FICHE_DEFAUT = 13.4;
 
+// Rapport hauteur/largeur du cadre de la carte dans la fiche
+// (0.5625 = 16:9 ; 0.9 = cadre plus grand ; 1.0 = carré). Ne pas dépasser ~1.25.
+const RATIO_CAPTURE_FICHE = 0.9;
+
+// Résolution de la capture (3 = très net ; passer à 2.5 si poste peu puissant)
+const PIXEL_RATIO_CAPTURE = 3;
+
 const calculerZoomPourRayon = (rayonMetres, largeurPx, hauteurPx, latRef = -18.9) => {
   if (!(rayonMetres > 0) || !(largeurPx > 0) || !(hauteurPx > 0)) return ZOOM_FICHE_DEFAUT;
   const MARGE = 1.25;
@@ -48,7 +55,7 @@ const capturerCarteEnBase64 = async (conteneur) => {
   await new Promise((r) => setTimeout(r, 500));
   try {
     return await toPng(conteneur, {
-      pixelRatio: 3,
+      pixelRatio: PIXEL_RATIO_CAPTURE,
       backgroundColor: "#ffffff",
       skipFonts: true,
       filter: (node) => !(node?.classList && node.classList.contains("leaflet-control-zoom")),
@@ -62,7 +69,7 @@ const capturerCarteEnBase64 = async (conteneur) => {
       useCORS: true,
       allowTaint: false,
       backgroundColor: "#ffffff",
-      scale: 3,
+      scale: PIXEL_RATIO_CAPTURE,
       logging: false,
       imageTimeout: 15000,
       width: Math.round(width),
@@ -112,7 +119,10 @@ export default function BoutonFicheTechnique({
   const [chargementDetail, setChargementDetail] = useState(false);
   const [demandeComplete, setDemandeComplete] = useState(demande);
 
-  const [tailleCapture, setTailleCapture] = useState({ w: 1600, h: 900 });
+  const [tailleCapture, setTailleCapture] = useState({
+    w: 1600,
+    h: Math.round(1600 * RATIO_CAPTURE_FICHE),
+  });
   const [vueInitialeFiche, setVueInitialeFiche] = useState(null);
   const [fondKeyCapture, setFondKeyCapture] = useState("default");
   const [analyseSpatialeCapture, setAnalyseSpatialeCapture] = useState(false);
@@ -157,11 +167,13 @@ export default function BoutonFicheTechnique({
     else if (vue?.center) centre = vue.center;
     else centre = [-18.8792, 47.5079];
 
+    // Cadre plus grand : largeur fixe, hauteur selon le ratio choisi
     const w = Math.max(1600, Math.round(vue?.size?.x ?? 0));
-    const h = Math.max(900, Math.round(vue?.size?.y ?? 0));
+    const h = Math.round(w * RATIO_CAPTURE_FICHE);
 
     const niveauKey = niveauToKey(cible?.niveau_etab || cible?.niveau);
     const rayonKm = getRayonRecrutementKm(niveauKey);
+    // Zoom de départ ; le cadrage final (futur + voisins) est fait par <AjusterCapture />
     const zoomFiche = calculerZoomPourRayon(rayonKm * 1000, w, h, centre[0]);
 
     const fond = vue?.fondKey || "default";
@@ -177,12 +189,10 @@ export default function BoutonFicheTechnique({
 
     await new Promise((r) => setTimeout(r, 600));
 
+    // Le cadrage (cercles du futur établissement + voisins) est fait par <AjusterCapture />
     const carteCachee = captureMapRef.current;
     if (carteCachee) {
       carteCachee.invalidateSize(false);
-      carteCachee.setView(centre, zoomFiche, {
-        animate: false, zoomAnimation: false, fadeAnimation: false,
-      });
       await new Promise((r) => setTimeout(r, 500));
       carteCachee.invalidateSize(false);
     }

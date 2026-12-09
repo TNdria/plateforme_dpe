@@ -5,77 +5,18 @@ import {
   extraireSerieEffectifs, niveauToKey, getLocalisationValue, getLatitude, getLongitude,
   getDemandeur, getCodeProvisoireMen, calculerDernierEffectifConnu,
   normaliserEvolutionPourAffichage, getAireRecrutementAnalyse,
-  getEtablissementsProchesPourNiveau, getPiecesAnalyse, getPersonnelDetailAnalyse,
+  getEtablissementsProchesPourNiveau, getEtablissementsProchesAnalyse,
+  getPiecesAnalyse, getPersonnelDetailAnalyse,
   getNomAireItem, getCodeAireItem, estPayeParEtat, estDiplomeSuperieur, valeurOuiNon,
   texteObstacle, getDistancePlusProche,
   getVillageNonEligible, getZoneProposee,
+  filtrerAireRecrutementVoronoi,
 } from "@/utils/demandeHelpers";
 
 import {
   SEUIL_EFFECTIF_MIN, SURFACE_NORME_M2, RAYON_TABLEAU_PROCHES_KM,
   FICHE_NIVEAU, NIVEAU_COLONNES_EFFECTIF,
 } from "@/components/demandes/ConstantesColonnes";
-
-
-const SEUIL_SATURATION_ELEVES = 2000;
-
-const _estPriveEtab = (e) => {
-  if (!e) return false;
-  const statut = String(e.statut_juridique ?? "")
-    .trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if (statut === "prive") return true;
-  if (statut === "public") return false;
-  const secteur = e.secteur ?? e.secteur_code;
-  if (secteur !== null && secteur !== undefined && String(secteur).trim() !== "") {
-    const s = String(secteur).trim().toLowerCase();
-    if (s !== "0" && s !== "0.0" && s !== "public") return true;
-  }
-  return false;
-};
-
-const _estSatureEtab = (e) => {
-  if (!e) return false;
-  const eff = toNumber(e.effectif ?? e.effectif_total ?? e.nombre_eleves);
-  return eff !== null && eff >= SEUIL_SATURATION_ELEVES;
-};
-
-const _haversineKm = (lat1, lng1, lat2, lng2) => {
-  const R = 6371;
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.asin(Math.min(1, Math.sqrt(a)));
-};
-
-const _filtrerAireVoronoi = (aire, proches, futurePos, estNouvelleCreation) => {
-  if (!estNouvelleCreation || !Array.isArray(aire) || !aire.length) return aire;
-  if (!futurePos) return aire;
-
-  const concurrents = (Array.isArray(proches) ? proches : [])
-    .filter((p) => !_estPriveEtab(p) && !_estSatureEtab(p))
-    .map((p) => {
-      const lat = toNumber(p.latitude ?? p.lat);
-      const lng = toNumber(p.longitude ?? p.lng ?? p.lon);
-      return lat !== null && lng !== null ? { lat, lng } : null;
-    })
-    .filter(Boolean);
-
-  if (!concurrents.length) return aire;
-
-  return aire.filter((v) => {
-    const latV = toNumber(v.latitude ?? v.lat);
-    const lngV = toNumber(v.longitude ?? v.lng ?? v.lon);
-    const dFutur = toNumber(v.distance_future ?? v.distance_km ?? v.distance);
-    if (latV === null || lngV === null || dFutur === null) return false;
-    const dConc = Math.min(
-      ...concurrents.map((c) => _haversineKm(latV, lngV, c.lat, c.lng))
-    );
-    return dFutur <= dConc;
-  });
-};
 
 export const genererFicheTechnique = (demande, carteBase64 = null, analyseValidee = null) => {
   if (!demande) return "";
@@ -156,22 +97,14 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     demande?.info_complementaire?.superficie_terrain,
   );
 
-  // ✅ VORONOI : filtrer l'aire pour la fiche technique (nouvelle création)
+  // ✅ AIRE DE RECRUTEMENT : même source + même filtre Voronoï que DemandeDetailModal
+  //    (nouvelle création ET régularisation) → même nombre de lignes dans la fiche et dans le détail.
   const aireBrute = getAireRecrutementAnalyse(demande);
+  const prochesPourAire = getEtablissementsProchesAnalyse(demande); // identique au modal
+  const aire = filtrerAireRecrutementVoronoi(demande, aireBrute, prochesPourAire);
+
+  // Table des établissements proches (indépendante du filtrage de l'aire)
   const proches = getEtablissementsProchesPourNiveau(demande);
-
-  const futurePos = (() => {
-    const lat = toNumber(demande?.latitude ?? demande?.localisation?.latitude);
-    const lng = toNumber(demande?.longitude ?? demande?.localisation?.longitude);
-    return lat !== null && lng !== null ? [lat, lng] : null;
-  })();
-
-  const aire = _filtrerAireVoronoi(
-    aireBrute,
-    proches,
-    futurePos,
-    !estRegularisation
-  );
 
   const pieces = getPiecesAnalyse(demande);
   const evolutionNorm = normaliserEvolutionPourAffichage(demande);
