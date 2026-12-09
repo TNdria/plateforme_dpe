@@ -27,7 +27,7 @@
 - Keep public/privé sector grouping and personnel breakdowns in `src/utils/donneesSectors.ts` so card sums stay testable, and render a column with no value anywhere in the perimeter as unknown instead of zero.
 - Extract map-capture translations by parsing the transform string in `src/utils/mapCapture.ts` instead of relying on `DOMMatrix`, because the test environment lacks that API and the capture alignment must stay verifiable.
 
-- Authorize TDB downloads by the account's finest scope (École > ZAP > CISCO > DREN) against the target's parentage resolved server-side from the latest collection, never code prefixes; ambiguous or unknown parentage is denied so URL tampering cannot widen access.
+- Authorize TDB, Données and Besoins downloads by the account's finest scope (École > ZAP > CISCO > DREN) against the loaded target's parentage resolved server-side from the latest collection, never code prefixes or pending filters; national exports are administrator-only, and ambiguous or unknown parentage is denied so URL tampering cannot widen access.
 
 - Keep the active React/Vite BrowserRouter entry; remove unused TanStack Start template entries rather than install a second routing runtime, to avoid competing application shells.
 - Keep unused Cloud TDB snapshots inaccessible to client roles; shared Dashboard years are read-only to clients and written via a signed session with freshly validated ministry superuser privileges, preserving cross-browser settings without public writes.

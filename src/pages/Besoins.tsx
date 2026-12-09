@@ -69,6 +69,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import * as XLSX from "xlsx";
+import { downloadTargetForScope, type LoadedDownloadScope } from "@/utils/scopedDownload";
 
 type Niveau = "prescolaire" | "primaire" | "college" | "lycee";
 type Categorie = "salles" | "enseignants" | "tb" | "manuels";
@@ -1162,7 +1163,7 @@ const Besoins = () => {
   ) as Niveau;
   const meta = NIVEAU_META[niveau];
 
-  const { user } = useAuth();
+  const { user, isAuthenticated, authorizeScopedDownload } = useAuth();
   const userDren = useMemo(() => {
     const d = Number(user?.dren);
     return Number.isFinite(d) && d > 0 ? d : 0;
@@ -1172,8 +1173,10 @@ const Besoins = () => {
     return Number.isFinite(c) && c > 0 ? c : 0;
   }, [user]);
   const isAdmin = !!user?.is_superuser || !!user?.is_staff;
-  const drenLocked = !isAdmin && userDren > 0;
-  const ciscoLocked = !isAdmin && userCisco > 0;
+  // Périmètre du profil connecté : uniquement la valeur pré-sélectionnée à
+  // l'ouverture — tous les champs géographiques restent modifiables.
+  const defaultDren = !isAdmin && userDren > 0 ? userDren : 0;
+  const defaultCisco = !isAdmin && userCisco > 0 ? userCisco : 0;
 
   const [drens, setDrens] = useState<Dren[]>([]);
   const [ciscos, setCiscos] = useState<Cisco[]>([]);
@@ -1198,8 +1201,8 @@ const Besoins = () => {
   useEffect(() => {
     secteurRef.current = selectedSecteur;
   }, [selectedSecteur]);
-  const [codeDren, setCodeDren] = useState<string>(drenLocked ? String(userDren) : "0");
-  const [codeCisco, setCodeCisco] = useState<string>(ciscoLocked ? String(userCisco) : "0");
+  const [codeDren, setCodeDren] = useState<string>(String(defaultDren));
+  const [codeCisco, setCodeCisco] = useState<string>(String(defaultCisco));
   const [codeZap, setCodeZap] = useState<string>("0");
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1244,6 +1247,8 @@ const Besoins = () => {
   const [verifTose, setVerifTose] = useState("0");
   const [sectionRow, setSectionRow] = useState<any | null>(null);
   const [exportFormat, setExportFormat] = useState<ExportFormat>("xlsx");
+  const [authorizingExport, setAuthorizingExport] = useState(false);
+  const [loadedScope, setLoadedScope] = useState<LoadedDownloadScope | null>(null);
   const [isFilterDirty, setIsFilterDirty] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
 
@@ -1274,6 +1279,7 @@ const Besoins = () => {
       if (!opts.force && besoinsCache.has(cacheKey)) {
         const cached = besoinsCache.get(cacheKey)!;
         setData(cached);
+        setLoadedScope({ dren: cd, cisco: cc, zap: cz, annee: an });
         setLastUpdate(new Date());
         return cached;
       }
@@ -1297,6 +1303,7 @@ const Besoins = () => {
 
         besoinsCache.set(cacheKey, deduped);
         setData(deduped);
+        setLoadedScope({ dren: cd, cisco: cc, zap: cz, annee: an });
         setLastUpdate(new Date());
 
         if (!opts.silent && deduped.length > 0) {
@@ -1323,6 +1330,7 @@ const Besoins = () => {
           type: "error",
         });
         setData([]);
+        setLoadedScope(null);
         return null;
       } finally {
         setLoading(false);
@@ -1389,8 +1397,8 @@ const Besoins = () => {
         toast.error("Erreur chargement DREN");
       }
 
-      const initialDren = drenLocked ? userDren : 0;
-      const initialCisco = ciscoLocked ? userCisco : 0;
+      const initialDren = defaultDren;
+      const initialCisco = defaultCisco;
 
       setCodeDren(String(initialDren));
       setCodeCisco(String(initialCisco));
@@ -1398,15 +1406,26 @@ const Besoins = () => {
       setZaps([]);
       // L'année scolaire est positionnée par chargerAnneeParDefaut (ci-dessous).
 
-      if (drenLocked) {
+      // Listes du périmètre pré-sélectionné, disponibles dès l'ouverture des
+      // champs (un invité / profil national garde les listes nationales).
+      if (initialDren > 0) {
         try {
-          const c = await besoinsApi.getCiscos(userDren);
+          const c = await besoinsApi.getCiscos(initialDren);
           if (!cancelled) setCiscos(c || []);
         } catch {
           /* noop */
         }
       } else {
         setCiscos([]);
+      }
+
+      if (initialCisco > 0) {
+        try {
+          const z = await besoinsApi.getZaps(initialDren, initialCisco);
+          if (!cancelled) setZaps(uniqueZaps(z));
+        } catch {
+          /* noop */
+        }
       }
 
       // Chargement initial : année scolaire courante (avec repli si pas de données)
@@ -1419,7 +1438,7 @@ const Besoins = () => {
     return () => {
       cancelled = true;
     };
-  }, [niveau, drenLocked, ciscoLocked, userDren, userCisco, chargerAnneeParDefaut]);
+  }, [niveau, defaultDren, defaultCisco, chargerAnneeParDefaut]);
 
   // Le rechargement des données ne part plus automatiquement à chaque
   // changement de filtre (DREN/CISCO/ZAP/Année) : cela provoquait un
@@ -1427,40 +1446,7 @@ const Besoins = () => {
   // Le fetch est désormais déclenché explicitement par handleFilter
   // (clic sur "Appliquer") ou par handleReset — comme dans Donnees.tsx.
 
-  // Chargement automatique des ZAP quand DREN et CISCO sont figés (restriction utilisateur)
-  useEffect(() => {
-    if (drenLocked && ciscoLocked && codeCisco !== "0") {
-      const loadLockedZaps = async () => {
-        setLoadingFilters(true);
-        try {
-          const z = await besoinsApi.getZaps(userDren, userCisco);
-          const uniqueZaps = z
-            ? Array.from(
-                new Map(
-                  z
-                    .filter(
-                      (item: any) => item?.CODE_ZAP != null && String(item.CODE_ZAP).trim() !== "",
-                    )
-                    .map((item: any) => [String(item.CODE_ZAP).trim(), item]),
-                ).values(),
-              )
-            : [];
-          setZaps(uniqueZaps);
-        } catch (error) {
-          console.error("Erreur ZAP restreint:", error);
-          setZaps([]);
-        } finally {
-          setLoadingFilters(false);
-        }
-      };
-
-      loadLockedZaps();
-    }
-  }, [drenLocked, ciscoLocked, codeCisco, userDren, userCisco]);
-
   const handleDrenChange = async (value: string) => {
-    if (drenLocked) return;
-
     setCodeDren(value);
     setCodeCisco("0");
     setCodeZap("0");
@@ -1488,8 +1474,6 @@ const Besoins = () => {
   };
 
   const handleCiscoChange = async (value: string) => {
-    if (ciscoLocked) return;
-
     setCodeCisco(value);
     setCodeZap("0");
     setZaps([]);
@@ -1528,6 +1512,50 @@ const Besoins = () => {
     }
   };
 
+  // Listes chargées à la demande : en mode invité (aucune DREN / CISCO
+  // figée), les champs CISCO et ZAP restent utilisables au lieu d'être
+  // verrouillés tant qu'aucun parent n'est choisi.
+  const uniqueZaps = (rows: Zap[] | null | undefined) =>
+    rows
+      ? Array.from(
+          new Map(
+            rows
+              .filter(
+                (item: any) => item?.CODE_ZAP != null && String(item.CODE_ZAP).trim() !== "",
+              )
+              .map((item: any) => [String(item.CODE_ZAP).trim(), item]),
+          ).values(),
+        )
+      : [];
+
+  const ensureCiscos = async () => {
+    if (ciscos.length > 0) return;
+    setLoadingFilters(true);
+    try {
+      const c = await besoinsApi.getCiscos(parseInt(codeDren) || 0);
+      setCiscos(c ? Array.from(new Map(c.map((item) => [item.CODE_CISCO, item])).values()) : []);
+    } catch (error) {
+      console.error("Erreur CISCO:", error);
+      toast.error("Erreur chargement CISCO");
+    } finally {
+      setLoadingFilters(false);
+    }
+  };
+
+  const ensureZaps = async () => {
+    if (zaps.length > 0) return;
+    setLoadingFilters(true);
+    try {
+      const z = await besoinsApi.getZaps(parseInt(codeDren) || 0, parseInt(codeCisco) || 0);
+      setZaps(uniqueZaps(z));
+    } catch (error) {
+      console.error("Erreur ZAP:", error);
+      toast.error("Erreur lors du chargement des ZAP");
+    } finally {
+      setLoadingFilters(false);
+    }
+  };
+
   const handleFilter = () => {
     setIsFilterDirty(false);
     fetchData(parseInt(codeDren) || 0, parseInt(codeCisco) || 0, parseInt(codeZap) || 0, annee, {
@@ -1536,8 +1564,6 @@ const Besoins = () => {
   };
 
   const handleReset = () => {
-    if (drenLocked) return;
-
     setIsResetting(true);
     setCodeDren("0");
     setCodeCisco("0");
@@ -2104,11 +2130,37 @@ const Besoins = () => {
     return [...baseCols, ...detailCols, ...statusCols, ...metricCols];
   }, [zapMap, niveau, activeCat.id]);
 
-  const handleExportCategory = (catId: Categorie) => {
+  const authorizeLoadedExport = async (): Promise<boolean> => {
+    if (!isAuthenticated) {
+      toast.error("Connectez-vous pour télécharger les données.");
+      return false;
+    }
+    if (!loadedScope) {
+      toast.error("Appliquez les filtres pour charger un périmètre avant le téléchargement.");
+      return false;
+    }
+    if (authorizingExport) return false;
+    setAuthorizingExport(true);
+    try {
+      const target = downloadTargetForScope(loadedScope);
+      const allowed = await authorizeScopedDownload(target.level, target.code);
+      if (!allowed) toast.error("Téléchargement non autorisé pour ce périmètre.");
+      return allowed;
+    } finally {
+      setAuthorizingExport(false);
+    }
+  };
+
+  const handleExportCategory = async (catId: Categorie) => {
     const filtered = filteredData;
+    if (filtered.length === 0) {
+      toast.error("Aucune donnée à exporter");
+      return;
+    }
+    if (!loadedScope || !await authorizeLoadedExport()) return;
     const category = availableCategories.find((item) => item.id === catId);
     if (!category) return;
-    const filename = `besoins_${catId}_${niveau}_${getSecteurLabel(selectedSecteur)}_${formatAnneeScolaire(annee)}_${new Date().toISOString().slice(0, 10)}`;
+    const filename = `besoins_${catId}_${niveau}_${getSecteurLabel(selectedSecteur)}_${formatAnneeScolaire(String(loadedScope.annee))}_${new Date().toISOString().slice(0, 10)}`;
     const rows = filtered.map((row) => {
       const metric = computeRow(row, category, niveau);
       return {
@@ -2148,7 +2200,7 @@ const Besoins = () => {
       XLSX.writeFile(wb, `${filename}.csv`, { bookType: "csv" });
     }
 
-    toast.success(`Export ${formatAnneeScolaire(annee)} réussi`);
+    toast.success(`Export ${formatAnneeScolaire(String(loadedScope.annee))} réussi`);
     setShowExportModal(false);
   };
 
@@ -2188,12 +2240,12 @@ const Besoins = () => {
 
               {/* Actions */}
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {(drenLocked || ciscoLocked) && (
+                {(defaultDren > 0 || defaultCisco > 0) && (
                   <Badge
                     variant="outline"
                     className="gap-1 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                   >
-                    <Lock className="h-3 w-3" /> Périmètre restreint
+                    <Lock className="h-3 w-3" /> Périmètre par défaut
                   </Badge>
                 )}
                 {lastUpdate && (
@@ -2216,7 +2268,23 @@ const Besoins = () => {
                     <Calculator className="mr-2 h-4 w-4" /> Vérifier un calcul
                   </Button>
                 )}
-                <Button onClick={() => setShowExportModal(true)} size="sm" variant="outline">
+                <Button
+                  onClick={() => {
+                    if (!isAuthenticated) {
+                      toast.error("Connectez-vous pour télécharger les données.");
+                      return;
+                    }
+                    setShowExportModal(true);
+                  }}
+                  size="sm"
+                  variant="outline"
+                  disabled={!isAuthenticated}
+                  title={
+                    isAuthenticated
+                      ? "Exporter les besoins"
+                      : "Connectez-vous pour télécharger les données"
+                  }
+                >
                   <Download className="mr-2 h-4 w-4" /> Exporter
                 </Button>
               </div>
@@ -2319,8 +2387,8 @@ const Besoins = () => {
           <CardContent className="p-4 sm:p-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
               {/* DREN */}
-              <FilterField label="DREN" locked={drenLocked}>
-                <Select value={codeDren} onValueChange={handleDrenChange} disabled={drenLocked}>
+              <FilterField label="DREN">
+                <Select value={codeDren} onValueChange={handleDrenChange}>
                   <SelectTrigger className="bg-background h-10">
                     <SelectValue placeholder="Toutes DREN" />
                   </SelectTrigger>
@@ -2336,11 +2404,14 @@ const Besoins = () => {
               </FilterField>
 
               {/* CISCO */}
-              <FilterField label="CISCO" locked={ciscoLocked}>
+              <FilterField label="CISCO">
                 <Select
                   value={codeCisco}
                   onValueChange={handleCiscoChange}
-                  disabled={ciscoLocked || codeDren === "0" || loadingFilters}
+                  disabled={loadingFilters}
+                  onOpenChange={(open) => {
+                    if (open) ensureCiscos();
+                  }}
                 >
                   <SelectTrigger className="bg-background h-10">
                     <SelectValue placeholder="Toutes CISCO" />
@@ -2364,7 +2435,10 @@ const Besoins = () => {
                     setCodeZap(v);
                     markFilterDirty();
                   }}
-                  disabled={codeCisco === "0" || loadingFilters}
+                  disabled={loadingFilters}
+                  onOpenChange={(open) => {
+                    if (open) ensureZaps();
+                  }}
                 >
                   <SelectTrigger className="bg-background h-10">
                     <SelectValue placeholder="Toutes ZAP" />
@@ -2447,7 +2521,7 @@ const Besoins = () => {
                   variant="outline"
                   size="icon"
                   onClick={handleReset}
-                  disabled={loading || drenLocked}
+                  disabled={loading}
                   className="h-10 w-10"
                 >
                   <RefreshCw className="h-4 w-4" />
@@ -2603,6 +2677,8 @@ const Besoins = () => {
               <div className="h-[600px]">
                 <DataTable
                   data={filteredData}
+                  canExport={isAuthenticated}
+                  authorizeExport={authorizeLoadedExport}
                   columns={columns}
                   title={`${activeCat.label} — ${meta.label}`}
                   exportFilename={`besoins_${categorie}_${niveau}.csv`}
@@ -2743,6 +2819,7 @@ const Besoins = () => {
                       key={cat.id}
                       className="group flex items-center gap-4 p-4 border rounded-2xl hover:border-primary hover:bg-muted/60 transition-all cursor-pointer active:scale-[0.985]"
                       onClick={() => handleExportCategory(cat.id)}
+                      aria-disabled={authorizingExport}
                     >
                       <div className="p-3 bg-primary/10 text-primary rounded-xl group-hover:bg-primary/20 transition-colors">
                         <Icon className="h-6 w-6" />
@@ -2757,6 +2834,7 @@ const Besoins = () => {
                       </div>
                       <Button
                         size="sm"
+                        disabled={authorizingExport}
                         className="opacity-0 group-hover:opacity-100 transition-all"
                       >
                         <Download className="mr-2 h-4 w-4" />

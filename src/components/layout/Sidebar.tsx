@@ -127,7 +127,6 @@ const menuItems: { section?: string; items: MenuItem[] }[] = [
       {
         label: "Besoins",
         icon: GraduationCap,
-        requiresAuth: true,
         children: [
           { label: "Besoins Préscolaire", path: "/besoins/prescolaire" },
           { label: "Besoins Primaire", path: "/besoins/primaire" },

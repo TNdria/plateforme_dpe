@@ -52,6 +52,7 @@ import {
   type SectorGroup,
 } from "@/utils/donneesSectors";
 import { resolveDonneesScope } from "@/utils/donneesScope";
+import { downloadTargetForScope, type LoadedDownloadScope } from "@/utils/scopedDownload";
 import {
   DEFAULT_SCHOOL_YEAR,
   SCHOOL_YEARS,
@@ -351,17 +352,18 @@ const Donnees = () => {
   const meta = NIVEAU_META[niveau];
 
   // Périmètre par défaut : national pour un visiteur ou un profil national,
-  // DREN ou CISCO du profil connecté sinon. La DREN / la CISCO verrouillées
-  // ne peuvent pas être quittées depuis les filtres ; les niveaux inférieurs
-  // (CISCO, ZAP, commune) restent consultables dans ce périmètre.
-  const { user, isLoading: authLoading } = useAuth();
+  // DREN ou CISCO du profil connecté sinon. Il ne sert qu'à pré-sélectionner
+  // les filtres à l'ouverture : tous les champs restent modifiables.
+  const { user, isAuthenticated, isLoading: authLoading, authorizeScopedDownload } = useAuth();
   const scope = useMemo(() => resolveDonneesScope(user), [user]);
   const filterScope = useMemo(
     () => ({
       dren: scope.defaultDren,
       cisco: scope.defaultCisco,
-      drenLocked: scope.drenLocked,
-      ciscoLocked: scope.ciscoLocked,
+      // Tous les champs géographiques restent modifiables : le périmètre du
+      // profil ne sert qu'à pré-sélectionner les filtres à l'ouverture.
+      drenLocked: false,
+      ciscoLocked: false,
     }),
     [scope],
   );
@@ -374,6 +376,8 @@ const Donnees = () => {
   const [lastUpdate, setLastUpdate] = useState<Date | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>("xlsx");
+  const [authorizingExport, setAuthorizingExport] = useState(false);
+  const [loadedScope, setLoadedScope] = useState<LoadedDownloadScope | null>(null);
   const [selectedAnnee, setSelectedAnnee] = useState(String(DEFAULT_SCHOOL_YEAR));
   // Une requête nationale peut durer plusieurs dizaines de secondes : si
   // l'utilisateur change de filtre entre-temps, seule la dernière réponse doit
@@ -390,6 +394,7 @@ const Donnees = () => {
   // autorisé (connexion / déconnexion / changement de profil).
   useEffect(() => {
     setData([]);
+    setLoadedScope(null);
     setHasLoadedOnce(false);
   }, [niveau, scope.key]);
 
@@ -462,6 +467,7 @@ const Donnees = () => {
 
       const nextData = result;
       setData(nextData);
+      setLoadedScope({ dren, cisco, zap, annee: requestedYear });
       setHasLoadedOnce(true);
       setLastUpdate(new Date());
 
@@ -488,27 +494,22 @@ const Donnees = () => {
   const handleReset = () => {
     setIsResetting(true);
 
-    // Retour au périmètre par défaut : national pour un visiteur / profil
-    // national, DREN ou CISCO de rattachement pour un utilisateur restreint.
-    if (!scope.drenLocked) {
-      filters.handleDrenChange("0");
-    }
-
+    // Retour à la vue nationale : tous les champs géographiques sont
+    // modifiables, la réinitialisation remet donc aussi DREN / CISCO à zéro.
+    filters.handleDrenChange("0");
     filters.handleCiscoChange("0");
     filters.setSelectedCommune("0");
     filters.setSelectedZap("0");
     filters.setSelectedSecteur("2");
 
     setData([]);
+    setLoadedScope(null);
     setHasLoadedOnce(false);
     setIsFilterDirty(false);
 
     setTimeout(() => {
       setIsResetting(false);
-      handleFilter(undefined, true, {
-        dren: Number(scope.defaultDren),
-        cisco: Number(scope.defaultCisco),
-      });
+      handleFilter(undefined, true, { dren: 0, cisco: 0 });
     }, 0);
   };
 
@@ -552,39 +553,62 @@ const Donnees = () => {
     id: Section;
     label: string;
     icon: any;
-    getColumns: () => any[];
+    getColumns: (annee: string) => any[];
   }[] = [
     {
       id: "ecoles",
       label: "Données écoles",
       icon: School,
-      getColumns: () => getEcolesColumns(selectedAnnee),
+      getColumns: (annee) => getEcolesColumns(annee),
     },
     {
       id: "eleves",
       label: "Données élèves",
       icon: Users,
-      getColumns: () => getElevesColumns(niveau, selectedAnnee),
+      getColumns: (annee) => getElevesColumns(niveau, annee),
     },
     {
       id: "personnels",
       label: "Données personnels",
       icon: GraduationCap,
-      getColumns: () => getPersonnelsColumns(selectedAnnee),
+      getColumns: (annee) => getPersonnelsColumns(annee),
     },
   ];
 
-  const handleExportCategory = (catId: Section) => {
+  const authorizeLoadedExport = async (): Promise<boolean> => {
+    if (!isAuthenticated) {
+      toast.error("Connectez-vous pour télécharger les données.");
+      return false;
+    }
+    if (!loadedScope) {
+      toast.error("Appliquez les filtres pour charger un périmètre avant le téléchargement.");
+      return false;
+    }
+    if (authorizingExport) return false;
+    setAuthorizingExport(true);
+    try {
+      const target = downloadTargetForScope(loadedScope);
+      const allowed = await authorizeScopedDownload(target.level, target.code);
+      if (!allowed) toast.error("Téléchargement non autorisé pour ce périmètre.");
+      return allowed;
+    } finally {
+      setAuthorizingExport(false);
+    }
+  };
+
+  const handleExportCategory = async (catId: Section) => {
     if (data.length === 0) {
       toast.error("Aucune donnée à exporter");
       return;
     }
+    if (!loadedScope || !await authorizeLoadedExport()) return;
     const category = exportCategories.find((c) => c.id === catId)!;
-    const columns = category.getColumns();
+    const loadedAnnee = String(loadedScope.annee);
+    const columns = category.getColumns(loadedAnnee);
     const rows = data.map((row) =>
       Object.fromEntries(columns.map((col) => [col.label, row[col.key] ?? ""])),
     );
-    const filename = `donnees_${niveau}_${catId}_${selectedAnnee}_${new Date().toISOString().slice(0, 10)}`;
+    const filename = `donnees_${niveau}_${catId}_${loadedAnnee}_${new Date().toISOString().slice(0, 10)}`;
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -637,12 +661,12 @@ const Donnees = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {scope.drenLocked && (
+              {(scope.defaultDren !== "0" || scope.defaultCisco !== "0") && (
                 <Badge
                   variant="outline"
                   className="gap-1 border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400"
                 >
-                  <Lock className="h-3 w-3" /> Périmètre restreint
+                  <Lock className="h-3 w-3" /> Périmètre par défaut
                 </Badge>
               )}
               {lastUpdate && (
@@ -656,6 +680,10 @@ const Donnees = () => {
               )}
               <Button
                 onClick={() => {
+                  if (!isAuthenticated) {
+                    toast.error("Connectez-vous pour télécharger les données.");
+                    return;
+                  }
                   if (data.length === 0) {
                     toast.error("Aucune donnée à exporter");
                     return;
@@ -664,7 +692,12 @@ const Donnees = () => {
                 }}
                 size="sm"
                 variant="outline"
-                disabled={data.length === 0}
+                disabled={data.length === 0 || !isAuthenticated}
+                title={
+                  isAuthenticated
+                    ? "Exporter les données"
+                    : "Connectez-vous pour télécharger les données"
+                }
               >
                 <Download className="mr-2 h-4 w-4" /> Exporter
               </Button>
@@ -759,14 +792,13 @@ const Donnees = () => {
         <CardContent className="p-4 sm:p-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-4 gap-4 items-end">
             {/* DREN */}
-            <FilterField label="DREN" locked={scope.drenLocked}>
+            <FilterField label="DREN">
               <Select
                 value={filters.selectedDren}
                 onValueChange={(value) => {
                   filters.handleDrenChange(value);
                   markFilterDirty();
                 }}
-                disabled={scope.drenLocked}
               >
                 <SelectTrigger className="bg-background h-10">
                   <SelectValue placeholder="Sélectionner" />
@@ -790,11 +822,10 @@ const Donnees = () => {
                   filters.handleCiscoChange(value);
                   markFilterDirty();
                 }}
-                disabled={
-                  scope.ciscoLocked ||
-                  filters.selectedDren === "0" ||
-                  filters.loadingFilters
-                }
+                disabled={filters.loadingFilters}
+                onOpenChange={(open) => {
+                  if (open) filters.ensureCiscos();
+                }}
               >
                 <SelectTrigger className="bg-background h-10">
                   <SelectValue placeholder="Toutes CISCO" />
@@ -818,7 +849,10 @@ const Donnees = () => {
                   filters.setSelectedCommune(value);
                   markFilterDirty();
                 }}
-                disabled={filters.selectedCisco === "0" || filters.loadingFilters}
+                disabled={filters.loadingFilters}
+                onOpenChange={(open) => {
+                  if (open) filters.ensureCommunes();
+                }}
               >
                 <SelectTrigger className="bg-background h-10">
                   <SelectValue placeholder="Toutes" />
@@ -844,7 +878,10 @@ const Donnees = () => {
                   filters.handleZapChange(value);
                   markFilterDirty();
                 }}
-                disabled={filters.selectedCisco === "0" || filters.loadingFilters}
+                disabled={filters.loadingFilters}
+                onOpenChange={(open) => {
+                  if (open) filters.ensureZaps();
+                }}
               >
                 <SelectTrigger className="bg-background h-10">
                   <SelectValue placeholder="Toutes ZAP" />
@@ -1027,6 +1064,8 @@ const Donnees = () => {
             <div className="min-h-[600px]">
               <DataTable
                 data={data}
+                canExport={isAuthenticated}
+                authorizeExport={authorizeLoadedExport}
                 columns={columns}
                 title={`${activeSectionMeta.label} — ${meta.label}`}
                 exportFilename={`donnees_${niveau}_${section}.csv`}
@@ -1193,6 +1232,7 @@ const Donnees = () => {
                       key={cat.id}
                       className="group flex items-center gap-4 p-4 border rounded-2xl hover:border-primary hover:bg-muted/60 transition-all cursor-pointer active:scale-[0.985]"
                       onClick={() => handleExportCategory(cat.id)}
+                      aria-disabled={authorizingExport}
                     >
                       <div className="p-3 bg-primary/10 text-primary rounded-xl group-hover:bg-primary/20 transition-colors">
                         <Icon className="h-6 w-6" />
@@ -1207,6 +1247,7 @@ const Donnees = () => {
                       </div>
                       <Button
                         size="sm"
+                        disabled={authorizingExport}
                         className="opacity-0 group-hover:opacity-100 transition-all"
                       >
                         <Download className="mr-2 h-4 w-4" />

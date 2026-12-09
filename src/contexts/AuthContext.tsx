@@ -18,6 +18,7 @@ interface AuthContextType {
   isLoading: boolean;
   /** Jeton de session signé, conservé uniquement en mémoire. */
   sessionToken: string | null;
+  authorizeScopedDownload: (level: string, code: string | number) => Promise<boolean>;
   authorizeTdbDownload: (level: string, code: string | number) => Promise<boolean>;
   authorizeDiagnostic: (codeDren: number, codeCisco: number) => Promise<boolean>;
   login: (
@@ -294,7 +295,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     }
   };
 
-  const authorizeTdbDownload = React.useCallback(async (level: string, code: string | number): Promise<boolean> => {
+  const authorizeScopedDownload = React.useCallback(async (level: string, code: string | number): Promise<boolean> => {
     if (!sessionToken) return false;
     try {
       const response = await fetch(`${getSupabaseUrl()}/functions/v1/db-query?action=authorizeTdbDownload`, {
@@ -306,6 +307,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       return response.ok && (await response.json()).allowed === true;
     } catch { return false; }
   }, [sessionToken]);
+  // Nom historique conservé pour les TDB ; le même contrôle sert aussi aux
+  // exports Données et Besoins.
+  const authorizeTdbDownload = authorizeScopedDownload;
 
   const authorizeDiagnostic = React.useCallback(async (codeDren: number, codeCisco: number): Promise<boolean> => {
     if (!sessionToken) return false;
@@ -328,6 +332,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     login,
     logout,
     updateProfile,
+    authorizeScopedDownload,
     authorizeTdbDownload,
     authorizeDiagnostic,
   };

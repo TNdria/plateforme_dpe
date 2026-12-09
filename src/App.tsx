@@ -152,20 +152,9 @@ const App = () => (
                   <Route path="/donnees/:niveau" element={<Donnees />} />
                   <Route
                     path="/besoins"
-                    element={
-                      <RequireAuth>
-                        <Navigate to="/besoins/primaire" replace />
-                      </RequireAuth>
-                    }
+                    element={<Navigate to="/besoins/primaire" replace />}
                   />
-                  <Route
-                    path="/besoins/:niveau"
-                    element={
-                      <RequireAuth>
-                        <Besoins />
-                      </RequireAuth>
-                    }
-                  />
+                  <Route path="/besoins/:niveau" element={<Besoins />} />
                   <Route path="/tdb-dren" element={<TDBDren />} />
                   <Route path="/tdb-cisco" element={<TDBCisco />} />
                   <Route path="/tdb-zap" element={<TDBZap />} />

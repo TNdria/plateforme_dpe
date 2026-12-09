@@ -13,8 +13,8 @@ export type DownloadAccount = {
  */
 export type TdbTargetParents = { dren?: number | null; cisco?: number | null; zap?: number | null; etab?: number | null };
 
-const LEVELS = ['DREN', 'CISCO', 'ZAP', 'ÉCOLE'] as const;
-const RANK: Record<string, number> = { DREN: 0, CISCO: 1, ZAP: 2, 'ÉCOLE': 3 };
+const LEVELS = ['NATIONAL', 'DREN', 'CISCO', 'ZAP', 'ÉCOLE'] as const;
+const RANK: Record<string, number> = { NATIONAL: -1, DREN: 0, CISCO: 1, ZAP: 2, 'ÉCOLE': 3 };
 
 function asPositiveInteger(value: unknown): number | null {
   const number = Number(value);
@@ -42,9 +42,14 @@ export function canDownloadTdb(
   target: TdbDownloadTarget,
   parents: TdbTargetParents = {},
 ): boolean {
-  if (!account?.is_active || !Number.isSafeInteger(target.code) || target.code <= 0 ||
+  const validCode = target.level === 'NATIONAL'
+    ? target.code === 0
+    : Number.isSafeInteger(target.code) && target.code > 0;
+  if (!account?.is_active || !validCode ||
       !(LEVELS as readonly string[]).includes(target.level)) return false;
+  // Seuls les administrateurs peuvent exporter le périmètre national.
   if (account.is_superuser || account.is_staff) return true;
+  if (target.level === 'NATIONAL') return false;
 
   const scope = accountScope(account);
   if (!scope) return false;

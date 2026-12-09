@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canDownloadTdb, issueTdbSession, verifyTdbSession, passwordMatchesSession } from '../../supabase/functions/db-query/tdbDownloadAuth';
+import { downloadTargetForScope } from './scopedDownload';
 
 describe('TDB download permissions', () => {
   it('denies guests for all TDB levels', () => {
@@ -81,5 +82,29 @@ describe('TDB download permissions', () => {
     expect(await verifyTdbSession('forged.token', 'test-only-secret')).toBeNull();
     expect(await passwordMatchesSession('changed-hash', session?.fingerprint ?? '')).toBe(false);
     expect(await passwordMatchesSession('test-password-hash', session?.fingerprint ?? '')).toBe(true);
+  });
+});
+
+describe('Données et Besoins download permissions', () => {
+  it('uses the finest loaded ZAP perimeter', () => {
+    expect(downloadTargetForScope({ dren: 11, cisco: 110, zap: 110040 })).toEqual({ level: 'ZAP', code: 110040 });
+  });
+
+  it('uses the loaded CISCO perimeter when no ZAP is selected', () => {
+    expect(downloadTargetForScope({ dren: 11, cisco: 110, zap: 0 })).toEqual({ level: 'CISCO', code: 110 });
+  });
+
+  it('uses the loaded DREN perimeter when no CISCO or ZAP is selected', () => {
+    expect(downloadTargetForScope({ dren: 11, cisco: 0, zap: 0 })).toEqual({ level: 'DREN', code: 11 });
+  });
+
+  it('allows a national export only to an active administrator', () => {
+    const target = downloadTargetForScope({ dren: 0, cisco: 0, zap: 0 });
+    expect(target).toEqual({ level: 'NATIONAL', code: 0 });
+    expect(canDownloadTdb({ is_active: true, is_staff: true }, target)).toBe(true);
+    expect(canDownloadTdb({ is_active: true, is_superuser: true }, target)).toBe(true);
+    expect(canDownloadTdb({ is_active: true, dren: 11 }, target)).toBe(false);
+    expect(canDownloadTdb({ is_active: true, cisco: 110 }, target)).toBe(false);
+    expect(canDownloadTdb(null, target)).toBe(false);
   });
 });

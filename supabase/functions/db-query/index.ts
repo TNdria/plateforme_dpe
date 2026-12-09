@@ -19,7 +19,7 @@ import {
   importTdbRows, latestTdbRow, ensureTdbTables, isTdbTable, updateTdbRow, insertTdbRow, listTdbRows,
   type TdbTable,
 } from "./tdbStore.ts";
-const VERSION = "v69-20261203-download-hierarchy";
+const VERSION = "v70-20261209-scoped-data-exports";
 
 // Année scolaire de repli (libellé 2025-2026) pour les appels sans `annee`.
 const DEFAULT_ANNEE_SCOLAIRE = 2026;
@@ -776,6 +776,8 @@ serve(async (req: Request) => {
         try { return await saveDashboardYears(req, client); }
         finally { await client.end(); }
       }
+      // Contrôle commun aux exports TDB, Données et Besoins. Le niveau
+      // NATIONAL (code 0) est réservé aux administrateurs par canDownloadTdb.
       case "authorizeTdbDownload": {
         const body = await req.json();
         const session = await verifyTdbSession(typeof body.sessionToken === 'string' ? body.sessionToken : '', Deno.env.get('TDB_SESSION_SECRET') || '');

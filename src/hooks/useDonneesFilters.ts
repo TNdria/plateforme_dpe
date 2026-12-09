@@ -8,9 +8,10 @@ interface Commune {
 }
 
 /**
- * Périmètre autorisé pour les filtres du module Données.
- * `dren`/`cisco` sont les valeurs par défaut (celles du profil connecté),
- * `drenLocked`/`ciscoLocked` interdisent toute sortie de ce périmètre.
+ * Périmètre initial des filtres du module Données.
+ * `dren`/`cisco` sont les valeurs par défaut (celles du profil connecté) ;
+ * `drenLocked`/`ciscoLocked` restreindraient les listes à ce périmètre —
+ * le module Données les passe à `false` : tous les champs sont modifiables.
  */
 export interface DonneesFilterScope {
   dren: string;
@@ -119,9 +120,6 @@ export const useDonneesFilters = (scope: DonneesFilterScope = NATIONAL_FILTER_SC
   }, [scope.dren, scope.cisco, scope.drenLocked, scope.ciscoLocked]);
 
   const handleDrenChange = async (value: string) => {
-    // Hors périmètre : la DREN d'un utilisateur rattaché n'est pas modifiable.
-    if (scope.drenLocked) return;
-
     setSelectedDren(value);
     setSelectedCisco('0');
     setSelectedZap('0');
@@ -130,23 +128,20 @@ export const useDonneesFilters = (scope: DonneesFilterScope = NATIONAL_FILTER_SC
     setZaps([]);
     setCommunes([]);
 
-    if (value !== '0') {
-      try {
-        setLoadingFilters(true);
-        const data = await dashboardApi.getCiscos(Number(value));
-        setCiscos(dedupeByKey(data, (c) => String(c.CODE_CISCO)));
-      } catch (err) {
-        toast.error('Erreur lors du chargement des CISCOs');
-      } finally {
-        setLoadingFilters(false);
-      }
+    try {
+      setLoadingFilters(true);
+      // DREN « toutes » : on recharge la liste nationale des CISCO pour que
+      // le champ CISCO reste utilisable (visiteur non connecté notamment).
+      const data = await dashboardApi.getCiscos(Number(value));
+      setCiscos(dedupeByKey(data, (c) => String(c.CODE_CISCO)));
+    } catch (err) {
+      toast.error('Erreur lors du chargement des CISCOs');
+    } finally {
+      setLoadingFilters(false);
     }
   };
 
   const handleCiscoChange = async (value: string) => {
-    // Hors périmètre : la CISCO d'un utilisateur rattaché n'est pas modifiable.
-    if (scope.ciscoLocked) return;
-
     setSelectedCisco(value);
     setSelectedZap('0');
     setSelectedCommune('0');
@@ -182,6 +177,52 @@ export const useDonneesFilters = (scope: DonneesFilterScope = NATIONAL_FILTER_SC
     setSelectedZap(value);
   };
 
+  // Listes chargées à la demande : sans DREN / CISCO sélectionnée, les champs
+  // restent utilisables en invité au lieu d'être verrouillés.
+  const ensureCiscos = async () => {
+    if (ciscos.length > 0) return;
+    try {
+      setLoadingFilters(true);
+      // `selectedDren` à "0" charge toutes les CISCO (vue nationale).
+      const rows = await dashboardApi.getCiscos(Number(selectedDren));
+      setCiscos(dedupeByKey(rows, (c) => String(c.CODE_CISCO)));
+    } catch (err) {
+      toast.error('Erreur lors du chargement des CISCOs');
+    } finally {
+      setLoadingFilters(false);
+    }
+  };
+
+  const ensureZaps = async () => {
+    if (zaps.length > 0) return;
+    try {
+      setLoadingFilters(true);
+      const rows = await donneesApi.getZaps(Number(selectedDren), Number(selectedCisco), 0);
+      setZaps(dedupeByKey(rows, (z) => String(z.CODE_ZAP)));
+    } catch (err) {
+      toast.error('Erreur lors du chargement des ZAP');
+    } finally {
+      setLoadingFilters(false);
+    }
+  };
+
+  const ensureCommunes = async () => {
+    if (communes.length > 0) return;
+    try {
+      setLoadingFilters(true);
+      const rows = await donneesApi.getCommunes(
+        Number(selectedDren),
+        Number(selectedCisco),
+        0,
+      );
+      setCommunes(dedupeByKey(rows, (c) => String(c.CODE_COMMUNE)));
+    } catch (err) {
+      toast.error('Erreur lors du chargement des communes');
+    } finally {
+      setLoadingFilters(false);
+    }
+  };
+
   return {
     drens,
     ciscos,
@@ -196,6 +237,9 @@ export const useDonneesFilters = (scope: DonneesFilterScope = NATIONAL_FILTER_SC
     handleDrenChange,
     handleCiscoChange,
     handleZapChange,
+    ensureCiscos,
+    ensureZaps,
+    ensureCommunes,
     setSelectedZap,
     setSelectedCommune,
     setSelectedSecteur,

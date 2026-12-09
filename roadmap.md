@@ -1,5 +1,10 @@
 # Roadmap
 
+## Privilèges d’export Données et Besoins — 9 décembre 2026
+- [x] Appliquer la hiérarchie National/DREN/CISCO/ZAP/École aux exports Excel et CSV des deux modules, sur le périmètre chargé ; export national réservé aux administrateurs.
+- [x] Couvrir aussi l’export direct des tableaux ; 19 tests réussis, compilation verte, fausses sessions refusées par le service déployé et boutons invités vérifiés dans les deux pages.
+- [ ] Vérifier un export autorisé avec un vrai compte DREN/CISCO connecté ; aucune session de ce type n’est disponible.
+
 ## Formules TDB — 8 décembre 2026
 - [x] Afficher les fiches de formules des indicateurs CISCO, ZAP et École, adaptées au cycle, sans modifier les calculs ni les droits d’export.
 - [x] Vérifier les fiches sur les rapports réels CISCO, ZAP, École primaire, collège et lycée, sur ordinateur et petit écran ; 22 tests réussis et suppression des entrées inutilisées qui bloquaient l’aperçu.
