@@ -1,4 +1,3 @@
-
 // @ts-nocheck
 import { useState } from "react";
 import {
@@ -139,10 +138,13 @@ export default function StepPieces({ form, pieces, changePiece, errors, getField
         })}
       </div>
 
+      {/* ✅ Le modèle dépend du niveau ET du type de demande
+          (Nouvelle création : sans tableau d'évolution des effectifs) */}
       <ModeleFicheTechnique
         ouvert={modeleOuvert}
         onClose={() => setModeleOuvert(false)}
         niveau={form.niveau_etab}
+        typeDemande={form.type_demande}
       />
     </div>
   );

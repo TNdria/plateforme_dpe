@@ -1,16 +1,23 @@
-
 // @ts-nocheck
 
+// ⚠️ NE PAS MODIFIER ce texte : l'interface s'en sert pour afficher le lien « voir modèle ».
+// Toute précision supplémentaire va dans le champ `detail` du résultat.
 export const MESSAGE_FICHE_NON_CONFORME =
   "Votre fiche technique ne respecte pas le modèle, voir modèle.";
 
 const MESSAGE_FORMAT =
   "Format non accepté : Word (.docx) ou PDF uniquement.";
 
+const MESSAGE_PDF_SANS_TEXTE =
+  "Le document ne contient pas de texte exploitable (PDF scanné ou image ?). " +
+  "Enregistrez la fiche complétée en Word (.docx) ou exportez-la en PDF depuis Word, sans la scanner.";
+
 // ============================================================
 // 1. NORMALISATION
 // ============================================================
 
+// Supprime accents, espaces, ponctuation et met en minuscules.
+// ⚠️ Conséquence : "Niveau I" -> "niveaui" est CONTENU dans "Niveau II" -> "niveauii".
 const compacter = (s) =>
   String(s || "")
     .normalize("NFD")
@@ -18,15 +25,34 @@ const compacter = (s) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 
+// `texte` doit déjà être compacté.
 const contient = (texte, libelle) =>
   texte.includes(compacter(libelle));
 
-// Accepter plusieurs formulations d'un même libellé.
-const contientUn = (texte, variantes) =>
-  variantes.some((v) => contient(texte, v));
+// Message précis listant les rubriques introuvables.
+const messageManquants = (manquants) => {
+  const liste = manquants.slice(0, 4).join(", ");
+  const suite =
+    manquants.length > 4 ? ` et ${manquants.length - 4} autre(s)` : "";
+  return (
+    `Fiche non conforme au modèle. Rubrique(s) introuvable(s) : ${liste}${suite}. ` +
+    "Téléchargez le modèle, complétez-le sans modifier les titres, " +
+    "puis joignez-le en Word (.docx) ou PDF."
+  );
+};
 
 // ============================================================
-// 2. LIBELLÉS COMMUNS
+// 2. TYPE DE DEMANDE
+// ============================================================
+
+// Le tableau « Evolution d'effectif et redoublant » n'est exigé QUE pour une
+// régularisation explicite. Nouvelle création (ou type non précisé) : non exigé.
+export function estRegularisation(typeDemande) {
+  return compacter(typeDemande).includes("regularis");
+}
+
+// ============================================================
+// 3. LIBELLÉS COMMUNS
 // ============================================================
 
 const LOCALISATION = [
@@ -74,18 +100,9 @@ const PERSONNELS = [
   "Date de prise de service",
 ];
 
-const ANNEES_3 = [
-  "Année n-2",
-  "Année n-1",
-  "Année n",
-];
+const ANNEES_3 = ["Année n-2", "Année n-1", "Année n"];
 
-const ANNEES_4 = [
-  "Année n-3",
-  "Année n-2",
-  "Année n-1",
-  "Année n",
-];
+const ANNEES_4 = ["Année n-3", "Année n-2", "Année n-1", "Année n"];
 
 const SIGNATURE = [
   "L'agent ayant vérifié sur terrain",
@@ -97,8 +114,11 @@ const SIGNATURE = [
 const TITRE_FICHE =
   "FICHE TECHNIQUE POUR UNE DEMANDE D'OUVERTURE OU RÉGULARISATION D'UN ÉTABLISSEMENT SCOLAIRE PUBLIC";
 
+const TITRE_EVOLUTION =
+  "Evolution d'effectif et redoublant des élèves de trois dernières années scolaires";
+
 // ============================================================
-// 3. MODÈLE PRÉSCOLAIRE
+// 4. MODÈLE PRÉSCOLAIRE
 // ============================================================
 
 const MODELE_PRESCOLAIRE = {
@@ -108,6 +128,7 @@ const MODELE_PRESCOLAIRE = {
 
   exclus: [],
 
+  // Rubriques exigées POUR TOUTES les demandes
   obligatoires: [
     TITRE_FICHE,
 
@@ -119,9 +140,7 @@ const MODELE_PRESCOLAIRE = {
     "Nombre de l'EPP dans le Fokontany",
     "Nombre de village dans le fokontany",
     "Liste des EPP environnant",
-
     ...ENVIRONNANTS,
-
     "Distance avec le nouveau EPP",
     "Obstacle avec le nouveau EPP",
 
@@ -135,16 +154,6 @@ const MODELE_PRESCOLAIRE = {
 
     // IV. SITUATION
     "SITUATION DE LA NOUVELLE EPP",
-    "Evolution d'effectif et redoublant des élèves de trois dernières années scolaires",
-
-    // Tableau des effectifs préscolaires
-    "Classe",
-    "PS",
-    "MS",
-    "GS",
-    ...ANNEES_3,
-    "Effectif",
-    "Dont redoublant",
 
     // Infrastructures
     "Infrastructures existantes de la nouvelle EPP",
@@ -157,20 +166,29 @@ const MODELE_PRESCOLAIRE = {
     // Signature
     ...SIGNATURE,
   ],
+
+  // Rubriques exigées UNIQUEMENT pour une régularisation
+  evolution: [
+    TITRE_EVOLUTION,
+    "Classe",
+    "PS",
+    "MS",
+    "GS",
+    ...ANNEES_3,
+    "Effectif",
+    "Dont redoublant",
+  ],
 };
 
 // ============================================================
-// 4. MODÈLE PRIMAIRE
+// 5. MODÈLE PRIMAIRE
 // ============================================================
 
 const MODELE_PRIMAIRE = {
-  identifiants: [
-    "ETABLISSEMENT D'ENSEIGNEMENT PRIMAIRE",
-  ],
+  identifiants: ["ETABLISSEMENT D'ENSEIGNEMENT PRIMAIRE"],
 
-  exclus: [
-    "Préscolaire",
-  ],
+  // Une fiche préscolaire contient aussi "Préscolaire" : on la refuse ici.
+  exclus: ["Préscolaire"],
 
   obligatoires: [
     TITRE_FICHE,
@@ -183,9 +201,7 @@ const MODELE_PRIMAIRE = {
     "Nombre de l'EPP dans le Fokontany",
     "Nombre de village dans le fokontany",
     "Liste des EPP environnant",
-
     ...ENVIRONNANTS,
-
     "Distance avec le nouveau EPP",
     "Obstacle avec le nouveau EPP",
 
@@ -199,9 +215,21 @@ const MODELE_PRIMAIRE = {
 
     // IV. SITUATION
     "SITUATION DE LA NOUVELLE EPP",
-    "Evolution d'effectif et redoublant des élèves de trois dernières années scolaires",
 
-    // Tableau des effectifs primaires
+    // Infrastructures
+    "Infrastructures existantes de la nouvelle EPP",
+    ...INFRASTRUCTURES,
+
+    // Personnel
+    "Renseignement sur les personnels",
+    ...PERSONNELS,
+
+    // Signature
+    ...SIGNATURE,
+  ],
+
+  evolution: [
+    TITRE_EVOLUTION,
     "Classe",
     "T1",
     "T2",
@@ -211,22 +239,11 @@ const MODELE_PRIMAIRE = {
     ...ANNEES_3,
     "Effectif",
     "Dont redoublant",
-
-    // Infrastructures
-    "Infrastructures existantes de la nouvelle EPP",
-    ...INFRASTRUCTURES,
-
-    // Personnel
-    "Renseignement sur les personnels",
-    ...PERSONNELS,
-
-    // Signature
-    ...SIGNATURE,
   ],
 };
 
 // ============================================================
-// 5. MODÈLE COLLÈGE
+// 6. MODÈLE COLLÈGE
 // ============================================================
 
 const MODELE_COLLEGE = {
@@ -235,10 +252,9 @@ const MODELE_COLLEGE = {
     "Collège d'Enseignement Général Public",
   ],
 
-  exclus: [
-    "Niveau II",
-    "Lycée d'Enseignement Général",
-  ],
+  // "Niveau II" est bien un exclu valable ici :
+  // "niveauii" n'apparaît jamais dans une fiche collège.
+  exclus: ["Niveau II", "Lycée d'Enseignement Général"],
 
   obligatoires: [
     // Titre
@@ -254,9 +270,7 @@ const MODELE_COLLEGE = {
     "Nombre de l'EPP dans la ZAP",
     "Nombre du collège dans la ZAP",
     "Liste des collèges environnant",
-
     ...ENVIRONNANTS,
-
     "Distance avec le nouveau lycée",
     "Obstacle avec le nouveau lycée",
 
@@ -269,17 +283,6 @@ const MODELE_COLLEGE = {
 
     // IV. SITUATION
     "SITUATION DU NOUVEAU COLLEGE",
-    "Evolution d'effectif et redoublant des élèves de trois dernières années scolaires",
-
-    // Tableau des effectifs collège
-    "Classe",
-    "T6",
-    "T7",
-    "T8",
-    "T9",
-    ...ANNEES_3,
-    "Effectif",
-    "Dont redoublant",
 
     // Infrastructures
     "Infrastructures existantes du nouveau collège",
@@ -292,10 +295,22 @@ const MODELE_COLLEGE = {
     // Signature
     ...SIGNATURE,
   ],
+
+  evolution: [
+    TITRE_EVOLUTION,
+    "Classe",
+    "T6",
+    "T7",
+    "T8",
+    "T9",
+    ...ANNEES_3,
+    "Effectif",
+    "Dont redoublant",
+  ],
 };
 
 // ============================================================
-// 6. MODÈLE LYCÉE
+// 7. MODÈLE LYCÉE
 // ============================================================
 
 const MODELE_LYCEE = {
@@ -304,10 +319,10 @@ const MODELE_LYCEE = {
     "Lycée d'Enseignement Général",
   ],
 
-  exclus: [
-    "Niveau I",
-    "Collège d'Enseignement Général Public",
-  ],
+  // "Niveau I" volontairement absent : une fois compacté, "niveaui" est
+  // contenu dans "niveauii" (titre du lycée). Un collège est de toute façon
+  // refusé car il ne contient pas "Niveau II".
+  exclus: ["Collège d'Enseignement Général Public"],
 
   obligatoires: [
     // Titre
@@ -322,9 +337,7 @@ const MODELE_LYCEE = {
     "Nombre de CEG dans la ZAP",
     "Nombre du Lycée dans la CISCO",
     "Liste des lycées environnant",
-
     ...ENVIRONNANTS,
-
     "Distance avec le nouveau lycée",
     "Obstacle avec le nouveau lycée",
 
@@ -337,17 +350,6 @@ const MODELE_LYCEE = {
 
     // IV. SITUATION
     "SITUATION DU NOUVEAU LYCEE",
-    "Evolution d'effectif et redoublant des élèves de trois dernières années scolaires",
-
-    // Tableau des effectifs lycée
-    "Classe",
-    "2nde",
-    "1ère",
-    "Tle",
-    ...ANNEES_3,
-    "Effectif",
-    "Dont redoublant",
-    "Total",
 
     // Infrastructures
     "Infrastructures existantes du nouveau lycée",
@@ -360,10 +362,22 @@ const MODELE_LYCEE = {
     // Signature
     ...SIGNATURE,
   ],
+
+  evolution: [
+    TITRE_EVOLUTION,
+    "Classe",
+    "2nde",
+    "1ère",
+    "Tle",
+    ...ANNEES_3,
+    "Effectif",
+    "Dont redoublant",
+    "Total",
+  ],
 };
 
 // ============================================================
-// 7. REGISTRE DES MODÈLES
+// 8. REGISTRE DES MODÈLES
 // ============================================================
 
 const MODELES = {
@@ -373,8 +387,15 @@ const MODELES = {
   lycee: MODELE_LYCEE,
 };
 
+// Liste des rubriques à exiger selon le type de demande.
+function rubriquesAttendues(modele, nouvelleCreation) {
+  return nouvelleCreation
+    ? modele.obligatoires
+    : [...modele.obligatoires, ...(modele.evolution || [])];
+}
+
 // ============================================================
-// 8. DÉTERMINATION DU MODÈLE SELON LE NIVEAU
+// 9. DÉTERMINATION DU MODÈLE SELON LE NIVEAU
 // ============================================================
 
 export function modeleDepuisNiveau(niveau) {
@@ -390,19 +411,12 @@ export function modeleDepuisNiveau(niveau) {
   }
 
   // Lycée
-  if (
-    n.includes("lycee") ||
-    n.includes("niveauii")
-  ) {
+  if (n.includes("lycee") || n.includes("niveauii")) {
     return "lycee";
   }
 
   // Collège
-  if (
-    n.includes("college") ||
-    n.includes("ceg") ||
-    n.includes("niveaui")
-  ) {
+  if (n.includes("college") || n.includes("ceg") || n.includes("niveaui")) {
     return "college";
   }
 
@@ -415,13 +429,11 @@ export function modeleDepuisNiveau(niveau) {
     return "primaire";
   }
 
-  throw new Error(
-    "Niveau d'établissement non reconnu : " + niveau
-  );
+  throw new Error("Niveau d'établissement non reconnu : " + niveau);
 }
 
 // ============================================================
-// 9. EXTRACTION WORD DOCX
+// 10. EXTRACTION WORD DOCX
 // ============================================================
 
 async function extraireDocx(file) {
@@ -430,52 +442,40 @@ async function extraireDocx(file) {
 
   const arrayBuffer = await file.arrayBuffer();
 
-  const { value } = await mammoth.extractRawText({
-    arrayBuffer,
-  });
+  const { value } = await mammoth.extractRawText({ arrayBuffer });
 
   return value || "";
 }
 
 // ============================================================
-// 10. EXTRACTION PDF
+// 11. EXTRACTION PDF
 // ============================================================
 
 async function extrairePdf(file) {
   const pdfjs = await import("pdfjs-dist");
 
-  const worker = await import(
-    "pdfjs-dist/build/pdf.worker.min.mjs?url"
-  );
+  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
 
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
 
-  const data = new Uint8Array(
-    await file.arrayBuffer()
-  );
+  const data = new Uint8Array(await file.arrayBuffer());
 
-  const pdf = await pdfjs.getDocument({
-    data,
-  }).promise;
+  const pdf = await pdfjs.getDocument({ data }).promise;
 
   let texte = "";
 
   for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
-
     const contenu = await page.getTextContent();
 
-    texte +=
-      contenu.items
-        .map((item) => item.str)
-        .join(" ") + "\n";
+    texte += contenu.items.map((item) => item.str).join(" ") + "\n";
   }
 
   return texte;
 }
 
 // ============================================================
-// 11. EXTRACTION SELON LE FORMAT
+// 12. EXTRACTION SELON LE FORMAT
 // ============================================================
 
 async function extraireTexte(file) {
@@ -493,7 +493,7 @@ async function extraireTexte(file) {
 }
 
 // ============================================================
-// 12. VÉRIFICATION DU TYPE DE MODÈLE
+// 13. VÉRIFICATION DU TYPE DE MODÈLE
 // ============================================================
 
 function verifierIdentiteModele(texte, modele) {
@@ -517,21 +517,57 @@ function verifierIdentiteModele(texte, modele) {
 }
 
 // ============================================================
-// 13. VÉRIFICATION DU CONTENU
+// 14. VÉRIFICATION DU CONTENU (indépendante de la mise en page)
 // ============================================================
+// Seuls comptent les TITRES et les EN-TÊTES de tableaux. Le nombre de pages,
+// de lignes de données, les retours à la ligne ou une cellule coupée par un
+// saut de page n'ont aucune importance.
+//
+// 1) On cherche d'abord le libellé d'un seul tenant (espaces/accents ignorés).
+// 2) Sinon (cellules d'en-tête mélangées par le PDF/Word : "Nombre du | Type du
+//    bâtiment | ... | bâtiment (1)"), on accepte le libellé si TOUS ses mots
+//    apparaissent dans l'ordre, dans une courte fenêtre de texte.
 
-function verifierContenu(texte, modele) {
+const FENETRE_MAX_MOTS = 80;
+
+const motsDe = (s) =>
+  String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+const contientMotsProches = (mots, libelle) => {
+  const cible = motsDe(libelle);
+  if (!cible.length) return false;
+
+  for (let i = 0; i < mots.length; i++) {
+    if (mots[i] !== cible[0]) continue;
+
+    let k = 1;
+    let j = i;
+    while (k < cible.length && j + 1 < mots.length && j + 1 - i < FENETRE_MAX_MOTS) {
+      j++;
+      if (mots[j] === cible[k]) k++;
+    }
+    if (k === cible.length) return true;
+  }
+  return false;
+};
+
+function verifierContenu(texte, modele, nouvelleCreation = false) {
   const t = compacter(texte);
+  const mots = motsDe(texte);
 
   const manquants = [];
 
   // Toutes les rubriques sont recherchées dans l'ensemble
   // du document, sans imposer un ordre particulier.
-
-  for (const information of modele.obligatoires) {
-    if (!contient(t, information)) {
-      manquants.push(information);
-    }
+  for (const information of rubriquesAttendues(modele, nouvelleCreation)) {
+    if (contient(t, information)) continue;
+    if (contientMotsProches(mots, information)) continue;
+    manquants.push(information);
   }
 
   return {
@@ -541,10 +577,14 @@ function verifierContenu(texte, modele) {
 }
 
 // ============================================================
-// 14. VALIDATION PRINCIPALE
+// 15. VALIDATION PRINCIPALE
 // ============================================================
+// typeDemande : "Nouvelle création" | "Régularisation"
+//   - Nouvelle création : le tableau d'évolution des effectifs n'est PAS exigé.
+//   - Régularisation : il est exigé.
 
-export async function verifierFicheTechnique(file, niveau) {
+export async function verifierFicheTechnique(file, niveau, typeDemande) {
+  const nouvelleCreation = !estRegularisation(typeDemande);
 
   // Le niveau de la demande choisit le modèle.
   let modeleKey;
@@ -570,7 +610,6 @@ export async function verifierFicheTechnique(file, niveau) {
   try {
     texte = await extraireTexte(file);
   } catch (e) {
-
     if (e?.message === "FORMAT") {
       return {
         statut: "done",
@@ -580,10 +619,7 @@ export async function verifierFicheTechnique(file, niveau) {
       };
     }
 
-    console.error(
-      "Erreur extraction fiche technique :",
-      e
-    );
+    console.error("Erreur extraction fiche technique :", e);
 
     return {
       statut: "done",
@@ -602,6 +638,7 @@ export async function verifierFicheTechnique(file, niveau) {
       modele: modeleKey,
       conforme: false,
       message: MESSAGE_FICHE_NON_CONFORME,
+      detail: MESSAGE_PDF_SANS_TEXTE,
     };
   }
 
@@ -617,20 +654,24 @@ export async function verifierFicheTechnique(file, niveau) {
       modele: modeleKey,
       conforme: false,
       message: MESSAGE_FICHE_NON_CONFORME,
+      detail:
+        `Cette fiche ne correspond pas au modèle du niveau « ${niveau} ». ` +
+        "Téléchargez le modèle correspondant à ce niveau.",
     };
   }
 
-  // 2. Vérifier les rubriques obligatoires.
-  const resultat = verifierContenu(
-    texte,
-    modele
-  );
+  // 2. Vérifier les rubriques obligatoires (selon le type de demande).
+  const resultat = verifierContenu(texte, modele, nouvelleCreation);
 
   if (!resultat.conforme) {
     console.warn(
       "Fiche technique non conforme.",
-      "Modèle attendu :", modeleKey,
-      "Informations manquantes :", resultat.manquants
+      "Modèle attendu :",
+      modeleKey,
+      "Type de demande :",
+      nouvelleCreation ? "nouvelle création" : "régularisation",
+      "Informations manquantes :",
+      resultat.manquants
     );
 
     return {
@@ -638,6 +679,8 @@ export async function verifierFicheTechnique(file, niveau) {
       modele: modeleKey,
       conforme: false,
       message: MESSAGE_FICHE_NON_CONFORME,
+      detail: messageManquants(resultat.manquants),
+      manquants: resultat.manquants,
     };
   }
 

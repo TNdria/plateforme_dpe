@@ -242,28 +242,54 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   let aireTableHtml = vide;
   let totauxAnnuelsAire = [];
 
+  // ✅ COLLÈGE ET LYCÉE : 3 dernières années T5 / T9
   if (aire.length && estEcole) {
     const LABEL_DERNIERE = "Dernière année connue";
-    const valeurUnique = (item) =>
-      toNumber(niveauKey === "lycee" ? item?.effectif_t9 ?? item?.effectif : item?.effectif_t5 ?? item?.effectif);
+    
+    // Clé cible : T5 pour collège, T9 pour lycée
+    const cleEffectifCible = niveauKey === "lycee" ? "eff_t9" : "eff_t5";
 
+    // Extraction des séries d'effectifs pour chaque école de l'aire
     const series = aire.map((item) => {
-      const s = extraireSerieEffectifs(item);
-      if (Object.keys(s).length) return s;
-      const u = valeurUnique(item);
-      return u !== null ? { [LABEL_DERNIERE]: u } : {};
+      let s = extraireSerieEffectifs(item);
+      
+      if (!Object.keys(s).length) {
+        const u = toNumber(item?.[cleEffectifCible] ?? item?.effectif);
+        if (u !== null) s = { [LABEL_DERNIERE]: u };
+      }
+
+      // Support du format "effectifs_par_annee" envoyé par le backend
+      const anneesItem = Object.keys(item || {}).filter(k => 
+        /^\d{4}[-_]\d{4}$/.test(k) || /^\d{4}_\d{4}$/.test(k)
+      );
+
+      if (anneesItem.length) {
+        anneesItem.forEach(annee => {
+          const val = item[`${cleEffectifCible}_${annee}`] ?? item[`${annee}_${cleEffectifCible}`] ?? item[annee];
+          if (val !== undefined && val !== null) {
+            s[annee.replace("-", "_")] = toNumber(val);
+          }
+        });
+      }
+
+      return s;
     });
 
-    const annees = Array.from(new Set(series.flatMap((s) => Object.keys(s)))).sort((a, b) => {
-      if (a === LABEL_DERNIERE) return 1;
-      if (b === LABEL_DERNIERE) return -1;
-      return a.localeCompare(b);
-    });
-    const colonnes = annees.length ? annees : [LABEL_DERNIERE];
+    // Tri chronologique et sélection des 3 dernières années
+    const toutesLesAnnees = Array.from(new Set(series.flatMap((s) => Object.keys(s))))
+      .filter(a => a !== LABEL_DERNIERE)
+      .sort((a, b) => a.localeCompare(b));
+
+    const dernieres3Annees = toutesLesAnnees.slice(-3);
+    
+    const colonnes = toutesLesAnnees.length > 0 
+      ? [...dernieres3Annees, ...(series.some(s => s[LABEL_DERNIERE] !== undefined) ? [LABEL_DERNIERE] : [])]
+      : [LABEL_DERNIERE];
+
     const totaux = colonnes.map((c) => series.reduce((acc, s) => acc + (s[c] ?? 0), 0));
     totauxAnnuelsAire = totaux;
 
-    const head = `<tr>${th("CODE ETAB", 'rowspan="2"')}${th(cfg.aireNomCol, 'rowspan="2"')}${th(`Distance par rapport ${cfg.auNouveau} à vol d'oiseau`, 'rowspan="2"')}${th(cfg.aireEffLabel, `colspan="${colonnes.length}"`)}</tr><tr>${colonnes.map((c) => th(c)).join("")}</tr>`;
+    const head = `<tr>${th("CODE ETAB", 'rowspan="2"')}${th(cfg.aireNomCol, 'rowspan="2"')}${th(`Distance par rapport ${cfg.auNouveau} à vol d'oiseau`, 'rowspan="2"')}${th(cfg.aireEffLabel, `colspan="${colonnes.length}"`)}</tr><tr>${colonnes.map((c) => th(c.replace("_", "-"))).join("")}</tr>`;
 
     const body = aire.map((item, i) => {
       const s = series[i];
@@ -272,7 +298,9 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     }).join("") + `<tr class="total">${td("Total", 'colspan="3"')}${totaux.map((t) => td(t, 'class="c"')).join("")}</tr>`;
 
     aireTableHtml = tbl(head, body, "aire");
-  } else if (aire.length) {
+  } 
+  // ✅ PRIMAIRE ET PRÉSCOLAIRE : population (comportement inchangé)
+  else if (aire.length) {
     const popTotal = aire.reduce((acc, item) =>
       acc + toNum(item?.population ?? item?.population_scolarisable), 0);
     totauxAnnuelsAire = [popTotal];
@@ -551,20 +579,18 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     .carte-source { font-size: 9pt; color: #000000; margin-top: 4px; text-align: center; }
     .conclusion { margin-top: 4px; }
     .verdict { margin-top: 10px; text-align: justify; text-indent: 28pt; }
-    .signatures { margin-top: 26px; page-break-inside: avoid; }
+    .signatures { margin-top: 50px; page-break-inside: avoid; }
     .signatures p { font-weight: bold; margin: 0 0 54px 0; line-height: 1.3; color: #000000; }
     .signatures .g { text-align: left; width: 48%; }
     .signatures .d { text-align: right; margin-left: 52%; }
     .signatures .m { text-align: center; }
-    
-   
-    .signatures-row { display: flex; justify-content: space-between; margin-bottom: 54px; width: 100%; }
+    .signatures-row { display: flex; justify-content: space-between; margin-bottom: 200px; width: 100%; }
     .signatures-row p { margin: 0; font-weight: bold; white-space: nowrap; width: auto; }
   `.replace(/\s+/g, " ");
 
   const signaturesHtml = niveauKey === "lycee"
     ? `<div class="signatures"><p class="g">Avis de Madame/Monsieur Le Directeur de la Planification de l'Éducation</p><p class="d">Avis de Madame/Monsieur le Directeur de l'Enseignement Secondaire</p><p class="g">Avis de Madame/Monsieur le Directeur Général en charge des Établissements Scolaires</p><p class="d">Avis de Madame/Monsieur Le Secrétaire Général</p><p class="m">Décision du Ministre de l'Éducation Nationale</p></div>`
-    : `<div class="signatures"><div class="signatures-row"><p class="g">Avis de la chef CISCO</p><p class="d">Avis de la DREN</p></div></div>`;
+    : `<div class="signatures"><div class="signatures-row"><p class="g">Avis du DPL</p><p class="d">Avis du SPR</p></div><div class="signatures-row"><p class="g">Avis de la chef CISCO</p><p class="d">Avis de la DREN</p></div></div>`;
 
   return `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8" /><title>Fiche technique ${esc(nomEtab)}</title><!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]--><style>${css}</style></head><body>
   <div class="entete" style="text-align:center;"><p style="font-weight:bold;font-size:12pt;margin:0;text-align:center;color:#000000;">FICHE TECHNIQUE</p><p style="font-weight:bold;font-size:12pt;margin:0;text-align:center;color:#000000;">AUTORISATION D'OUVERTURE OFFICIELLE ${esc(cfg.de.toUpperCase())}${esc(cfg.long.toUpperCase())}</p><p style="font-weight:bold;font-size:12pt;margin:0;text-align:center;color:#000000;">${esc(nomEtab.toUpperCase())}</p></div>

@@ -345,14 +345,6 @@ export default function Demandes() {
       const data = asList(response);
       const brut = data.map(mapDemande);
 
-      // 🔎 Diagnostic : montre quels champs DREN/CISCO arrivent réellement (à retirer ensuite)
-      const filtrerChamps = (o) =>
-        Object.fromEntries(Object.entries(o || {}).filter(([k]) => /dren|cisco/i.test(k)));
-      if (data[0]) {
-        console.log("[DREN/CISCO] API (1er élément) :", filtrerChamps(data[0]));
-        console.log("[DREN/CISCO] après mapDemande :", filtrerChamps(brut[0]));
-      }
-
       // Apprendre code → nom sur toute la liste, puis remplacer partout
       const tables = creerTables();
       brut.forEach((d) => completerTables(tables, d));
@@ -779,7 +771,7 @@ export default function Demandes() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-blue-100/80 dark:bg-blue-950/40">
-                    {["Référence", "Établissement", "Niveau", "Demandeur", "Date", "Type demande"].map((h) => (
+                    {["Référence", "Établissement", "Niveau", "Demandeur", "Date", "Type demande", "Statut"].map((h) => (
                       <th key={h} className="text-left py-3 px-3 font-bold uppercase tracking-wider text-[11px] whitespace-nowrap">{h}</th>
                     ))}
                     <th className="text-right py-3 px-3 font-bold uppercase tracking-wider text-[11px]">Action</th>
@@ -803,13 +795,27 @@ export default function Demandes() {
                           </div>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <Badge variant="outline" className="text-[10px] font-semibold border-primary/30 bg-primary/5 text-primary">
-                            {demande.type_demande_label}
-                          </Badge>
+                          {demande.type_demande_label}
                         </td>
+
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {analyseOk === true ? (
+                            <span className="text-emerald-600 dark:text-emerald-400 font-medium">
+                              Validée
+                            </span>
+                          ) : analyseOk === false ? (
+                            <span className="text-rose-600 dark:text-rose-400 font-medium">
+                              Non validée
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">
+                              Analyse...
+                            </span>
+                          )}
+                        </td>
+
                         <td className="py-3 px-3 text-right">
                           <div className="inline-flex items-center gap-1">
-
                             <ActionTooltip label="Voir détail de la demande">
                               <Button
                                 variant="outline"
@@ -847,7 +853,6 @@ export default function Demandes() {
                                 </Button>
                               </ActionTooltip>
                             )}
-
                           </div>
                         </td>
                       </tr>

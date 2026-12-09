@@ -3,8 +3,9 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogClose,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Printer } from "lucide-react";
+import { FileDown } from "lucide-react";
 
+// ---BUILDER-START---
 const css = `
   @page { size: A4; margin: 15mm; }
   body { font-family: "Times New Roman", Times, serif; font-size: 11pt; line-height: 1.4; color: #000; background: #fff; }
@@ -22,291 +23,262 @@ const css = `
   .titre-section { font-weight: bold; text-decoration: underline; margin-top: 15px; }
 `;
 
-export default function ModeleFicheTechnique({ ouvert, onClose, niveau, demande }) {
-  // ✅ Détection robuste du niveau
-  const niveauStr = String(niveau || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  
-  let type = "primaire"; 
-  if (niveauStr.includes("presco")) type = "prescolaire";
-  else if (niveauStr.includes("col") || niveauStr.includes("ceg")) type = "college";
-  else if (niveauStr.includes("lyc")) type = "lycee";
-  else if (niveauStr.includes("prim") || niveauStr.includes("epp")) type = "primaire";
+const normaliser = (s) =>
+  String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-  const d = demande || {};
-  const loc = d.localisation_detail || d.localisation || {};
-  
-  const dren = loc.dren || d.code_dren || "";
-  const cisco = loc.cisco || d.code_cisco || "";
-  const zap = loc.zap || "";
-  const commune = loc.commune || "";
-  const fokontany = loc.fokontany || "";
-  const village = loc.village || "";
-  const nomEtab = d.nom_etab || "";
-  const codeEtab = d.code_etab || "";
+// ✅ Le tableau « Evolution d'effectif et redoublant » n'existe QUE pour une régularisation.
+//    Nouvelle création (ou type inconnu) : aucun tableau d'évolution.
+export const estRegularisation = (typeDemande) =>
+  normaliser(typeDemande).includes("regularis");
 
-  const htmlCommun = (type) => {
-    if (type === "prescolaire") {
-      return `
-        <h2>FICHE TECHNIQUE POUR UNE DEMANDE D'OUVERTURE OU RÉGULARISATION D'UN ÉTABLISSEMENT SCOLAIRE PUBLIC</h2>
-        <h3>ETABLISSEMENT D'ENSEIGNEMENT PRIMAIRE DE NIVEAU 1 (Préscolaire)</h3>
-        
-        <div class="titre-section">I. LOCALISATION</div>
-        <div class="info-ligne">DREN : <span>${dren}</span></div>
-        <div class="info-ligne">CISCO : <span>${cisco}</span></div>
-        <div class="info-ligne">ZAP : <span>${zap}</span></div>
-        <div class="info-ligne">Commune : <span>${commune}</span></div>
-        <div class="info-ligne">Fokontany : <span>${fokontany}</span></div>
-        <div class="info-ligne">Village : <span>${village}</span></div>
-        <div class="info-ligne">Nom d'établissement : <span>${nomEtab}</span></div>
-        <div class="info-ligne">Code de l'établissement : <span>${codeEtab}</span></div>
+export const detecterTypeNiveau = (niveau) => {
+  const n = normaliser(niveau);
+  if (n.includes("presco")) return "prescolaire";
+  if (n.includes("col") || n.includes("ceg")) return "college";
+  if (n.includes("lyc")) return "lycee";
+  return "primaire";
+};
 
-        <div class="titre-section">II. INFORMATIONS COMPLEMENTAIRES</div>
+const ligne = (label, valeur) =>
+  `<div class="info-ligne">${label} : <span>${valeur}</span></div>`;
+
+const vides = (k) => "<td></td>".repeat(k);
+
+// --- Tableaux communs ---------------------------------------------------
+
+const TABLE_INFRA = `
+  <table>
+    <tr><th>Nombre du bâtiment</th><th>Type du bâtiment (1)</th><th>Nombre de salle de classe</th><th>Nombre de place assise</th><th>Existence de bureau (2)</th><th>Existence de point d'eau (2)</th><th>Nombre de latrine</th><th>Existence du terrain de sport (2)</th><th>Superficie du domaine scolaire (m2)</th></tr>
+    <tr>${vides(9)}</tr>
+  </table>
+  <p><em>(1) : En dur, semi dur, tout en matériaux locaux ; (2) : oui/non</em></p>
+`;
+
+const TABLE_PERSONNEL = `
+  <table>
+    <tr><th>Nom et Prénoms</th><th>Fonction (3)</th><th>Statut (4)</th><th>Diplôme académique le plus élevé</th><th>Spécialité (5)</th><th>Diplôme pédagogique</th><th>Matière enseignée (6)</th><th>Date de prise de service</th></tr>
+    <tr>${vides(8)}</tr>
+  </table>
+  <p><em>(3) : Enseignant, Proviseur, ... ; (4) : Fonctionnaire, Contractuel, FRAM... ; (5) : Gestion, Mathématiques, ... ; (6) : Malagasy, Français, ...</em></p>
+`;
+
+const SIGNATURE_HTML = `
+  <div class="signature">
+    <p>Fait à ........................ ; le ........................</p>
+    <p>L'agent ayant vérifié sur terrain</p>
+    <p>Titre : ........................</p>
+    <p>Nom et prénoms : ........................</p>
+    <p>Cachet</p>
+  </div>
+`;
+
+// "Liste des ... environnant" : `cible` = "EPP" ou "lycée"
+const tableEnvironnants = (cible) => `
+  <table>
+    <tr><th>Nom de l'établissement</th><th>Code établissement</th><th>Distance avec le nouveau ${cible} (km)</th><th>Obstacle avec le nouveau ${cible} (à préciser)</th><th>Effectif total des élèves</th><th>Nombre de salle de classe utilisé</th></tr>
+    <tr>${vides(6)}</tr>
+    <tr>${vides(6)}</tr>
+  </table>
+`;
+
+const TABLE_AIRE_VILLAGES = `
+  <table>
+    <tr><th>Fokontany</th><th>Nom du village</th><th>Distance par rapport au nouveau EPP</th><th>Distance par rapport à l'école la plus proche</th><th>Population par village</th></tr>
+    <tr>${vides(5)}</tr>
+    <tr>${vides(5)}</tr>
+  </table>
+`;
+
+const tableAireEcoles = (cible, resultat, effectif) => `
+  <table>
+    <tr><th>Nom de l'établissement</th><th>Code établissement</th><th>Distance par rapport au nouveau ${cible}</th><th colspan="4">Résultat ${resultat}</th><th colspan="4">Effectif ${effectif}</th></tr>
+    <tr><th></th><th></th><th></th><th>Année n-3</th><th>Année n-2</th><th>Année n-1</th><th>Année n</th><th>Année n-3</th><th>Année n-2</th><th>Année n-1</th><th>Année n</th></tr>
+    <tr>${vides(11)}</tr>
+    <tr>${vides(11)}</tr>
+  </table>
+`;
+
+// Tableau « Evolution d'effectif et redoublant » (RÉGULARISATION uniquement)
+const tableEvolution = (classes, avecTotal = false) => {
+  const n = classes.length;
+  const annees = ["Année n-2", "Année n-1", "Année n"];
+  return `
+    <table>
+      <tr><th></th>${annees.map((a) => `<th colspan="${n}">${a}</th>`).join("")}</tr>
+      <tr><th>Classe</th>${annees.map(() => classes.map((c) => `<th>${c}</th>`).join("")).join("")}</tr>
+      <tr><td class="gauche">Effectif</td>${vides(n * 3)}</tr>
+      <tr><td class="gauche">Dont redoublant</td>${vides(n * 3)}</tr>
+      ${avecTotal ? `<tr><td class="gauche">Total</td>${`<td colspan="${n}"></td>`.repeat(3)}</tr>` : ""}
+    </table>
+  `;
+};
+
+// --- Construction de la fiche -------------------------------------------
+
+export function construireHtmlModele(type, nouvelleCreation, infos = {}) {
+  const {
+    dren = "", cisco = "", zap = "", commune = "", fokontany = "",
+    village = "", nomEtab = "", codeEtab = "",
+  } = infos;
+
+  const localisation = (avecVillage, avecCode) => `
+    <div class="titre-section">I. LOCALISATION</div>
+    ${ligne("DREN", dren)}
+    ${ligne("CISCO", cisco)}
+    ${ligne("ZAP", zap)}
+    ${ligne("Commune", commune)}
+    ${ligne("Fokontany", fokontany)}
+    ${avecVillage ? ligne("Village", village) : ""}
+    ${ligne("Nom d'établissement", nomEtab)}
+    ${avecCode ? ligne("Code de l'établissement", codeEtab) : ""}
+  `;
+
+  const NIVEAUX = {
+    prescolaire: {
+      h3: "ETABLISSEMENT D'ENSEIGNEMENT PRIMAIRE DE NIVEAU 1 (Préscolaire)",
+      localisation: localisation(true, true),
+      complementaires: `
         <p>1. Nombre de l'EPP dans le Fokontany :</p>
         <p>2. Nombre de village dans le fokontany :</p>
         <p>3. Liste des EPP environnant :</p>
-        <table>
-          <tr>
-            <th>Nom de l'établissement</th><th>Code établissement</th><th>Distance avec le nouveau EPP (km)</th>
-            <th>Obstacle avec le nouveau EPP (à préciser)</th><th>Effectif total des élèves</th><th>Nombre de salle de classe utilisé</th>
-          </tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-
+        ${tableEnvironnants("EPP")}
+      `,
+      aire: `
         <div class="titre-section">III. AIRE DE RECRUTEMENT DU NOUVEAU EPP (Liste des villages alimente le futur EPP)</div>
-        <table>
-          <tr><th>Fokontany</th><th>Nom du village</th><th>Distance par rapport au nouveau EPP</th><th>Distance par rapport à l'école la plus proche</th><th>Population par village</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
+        ${TABLE_AIRE_VILLAGES}
+      `,
+      titreSituation: "IV. SITUATION DE LA NOUVELLE EPP",
+      evolution: tableEvolution(["PS", "MS", "GS"]),
+      titreInfra: "Infrastructures existantes de la nouvelle EPP",
+    },
 
-        <div class="titre-section">IV. SITUATION DE LA NOUVELLE EPP</div>
-        <p>1. Evolution d'effectif et redoublant des élèves de trois dernières années scolaires :</p>
-        <table>
-          <tr><th></th><th colspan="3">Année n-2</th><th colspan="3">Année n-1</th><th colspan="3">Année n</th></tr>
-          <tr><th>Classe</th><th>PS</th><th>MS</th><th>GS</th><th>PS</th><th>MS</th><th>GS</th><th>PS</th><th>MS</th><th>GS</th></tr>
-          <tr><td class="gauche">Effectif</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="gauche">Dont redoublant</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-
-        <p>2. Infrastructures existantes de la nouvelle EPP :</p>
-        <table>
-          <tr><th>Nombre du bâtiment</th><th>Type du bâtiment (1)</th><th>Nombre de salle de classe</th><th>Nombre de place assise</th><th>Existence de bureau (2)</th><th>Existence de point d'eau (2)</th><th>Nombre de latrine</th><th>Existence du terrain de sport (2)</th><th>Superficie du domaine scolaire (m2)</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-        <p><em>(1) : En dur, semi dur, tout en matériaux locaux ; (2) : oui/non</em></p>
-
-        <p>3. Renseignement sur les personnels</p>
-        <table>
-          <tr><th>Nom et Prénoms</th><th>Fonction (3)</th><th>Statut (4)</th><th>Diplôme académique le plus élevé</th><th>Spécialité (5)</th><th>Diplôme pédagogique</th><th>Matière enseignée (6)</th><th>Date de prise de service</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-        <p><em>(3) : Enseignant, Proviseur, ... ; (4) : Fonctionnaire, Contractuel, FRAM... ; (5) : Gestion, Mathématiques, ... ; (6) : Malagasy, Français, ...</em></p>
-
-        <div class="signature">
-          <p>Fait à ........................ ; le ........................</p>
-          <p>L'agent ayant vérifié sur terrain</p>
-          <p>Titre : ........................</p>
-          <p>Nom et prénoms : ........................</p>
-          <p>Cachet</p>
-        </div>
-      `;
-    }
-    if (type === "primaire") {
-      return `
-        <h2>FICHE TECHNIQUE POUR UNE DEMANDE D'OUVERTURE OU RÉGULARISATION D'UN ÉTABLISSEMENT SCOLAIRE PUBLIC</h2>
-        <h3>ETABLISSEMENT D'ENSEIGNEMENT PRIMAIRE</h3>
-        
-        <div class="titre-section">I. LOCALISATION</div>
-        <div class="info-ligne">DREN : <span>${dren}</span></div>
-        <div class="info-ligne">CISCO : <span>${cisco}</span></div>
-        <div class="info-ligne">ZAP : <span>${zap}</span></div>
-        <div class="info-ligne">Commune : <span>${commune}</span></div>
-        <div class="info-ligne">Fokontany : <span>${fokontany}</span></div>
-        <div class="info-ligne">Village : <span>${village}</span></div>
-        <div class="info-ligne">Nom d'établissement : <span>${nomEtab}</span></div>
-        <div class="info-ligne">Code de l'établissement : <span>${codeEtab}</span></div>
-
-        <div class="titre-section">II. INFORMATIONS COMPLEMENTAIRES</div>
+    primaire: {
+      h3: "ETABLISSEMENT D'ENSEIGNEMENT PRIMAIRE",
+      localisation: localisation(true, true),
+      complementaires: `
         <p>1. Nombre de l'EPP dans le Fokontany :</p>
         <p>2. Nombre de village dans le fokontany :</p>
         <p>3. Liste des EPP environnant :</p>
-        <table>
-          <tr>
-            <th>Nom de l'établissement</th><th>Code établissement</th><th>Distance avec le nouveau EPP (km)</th>
-            <th>Obstacle avec le nouveau EPP (à préciser)</th><th>Effectif total des élèves</th><th>Nombre de salle de classe utilisé</th>
-          </tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-
+        ${tableEnvironnants("EPP")}
+      `,
+      aire: `
         <div class="titre-section">III. AIRE DE RECRUTEMENT DU NOUVEAU EPP (Liste des villages alimente le futur EPP)</div>
-        <table>
-          <tr><th>Fokontany</th><th>Nom du village</th><th>Distance par rapport au nouveau EPP</th><th>Distance par rapport à l'école la plus proche</th><th>Population par village</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
+        ${TABLE_AIRE_VILLAGES}
+      `,
+      titreSituation: "IV. SITUATION DE LA NOUVELLE EPP",
+      evolution: tableEvolution(["T1", "T2", "T3", "T4", "T5"]),
+      titreInfra: "Infrastructures existantes de la nouvelle EPP",
+    },
 
-        <div class="titre-section">IV. SITUATION DE LA NOUVELLE EPP</div>
-        <p>1. Evolution d'effectif et redoublant des élèves de trois dernières années scolaires :</p>
-        <table>
-          <tr><th></th><th colspan="5">Année n-2</th><th colspan="5">Année n-1</th><th colspan="5">Année n</th></tr>
-          <tr><th>Classe</th><th>T1</th><th>T2</th><th>T3</th><th>T4</th><th>T5</th><th>T1</th><th>T2</th><th>T3</th><th>T4</th><th>T5</th><th>T1</th><th>T2</th><th>T3</th><th>T4</th><th>T5</th></tr>
-          <tr><td class="gauche">Effectif</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="gauche">Dont redoublant</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-
-        <p>2. Infrastructures existantes de la nouvelle EPP :</p>
-        <table>
-          <tr><th>Nombre du bâtiment</th><th>Type du bâtiment (1)</th><th>Nombre de salle de classe</th><th>Nombre de place assise</th><th>Existence de bureau (2)</th><th>Existence de point d'eau (2)</th><th>Nombre de latrine</th><th>Existence du terrain de sport (2)</th><th>Superficie du domaine scolaire (m2)</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-        <p><em>(1) : En dur, semi dur, tout en matériaux locaux ; (2) : oui/non</em></p>
-
-        <p>3. Renseignement sur les personnels</p>
-        <table>
-          <tr><th>Nom et Prénoms</th><th>Fonction (3)</th><th>Statut (4)</th><th>Diplôme académique le plus élevé</th><th>Spécialité (5)</th><th>Diplôme pédagogique</th><th>Matière enseignée (6)</th><th>Date de prise de service</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-        <p><em>(3) : Enseignant, Proviseur, ... ; (4) : Fonctionnaire, Contractuel, FRAM... ; (5) : Gestion, Mathématiques, ... ; (6) : Malagasy, Français, ...</em></p>
-
-        <div class="signature">
-          <p>Fait à ........................ ; le ........................</p>
-          <p>L'agent ayant vérifié sur terrain</p>
-          <p>Titre : ........................</p>
-          <p>Nom et prénoms : ........................</p>
-          <p>Cachet</p>
-        </div>
-      `;
-    }
-    if (type === "college") {
-      return `
-        <h2>ENSEIGNEMENT SECONDAIRE GENERAL Niveau I (Collège d'Enseignement Général Public)</h2>
-        
-        <div class="titre-section">I. LOCALISATION</div>
-        <div class="info-ligne">DREN : <span>${dren}</span></div>
-        <div class="info-ligne">CISCO : <span>${cisco}</span></div>
-        <div class="info-ligne">ZAP : <span>${zap}</span></div>
-        <div class="info-ligne">Commune : <span>${commune}</span></div>
-        <div class="info-ligne">Fokontany : <span>${fokontany}</span></div>
-        <div class="info-ligne">Nom d'établissement : <span>${nomEtab}</span></div>
-        <div class="info-ligne">Code de l'établissement : <span>${codeEtab}</span></div>
-
-        <div class="titre-section">II. INFORMATIONS COMPLEMENTAIRES</div>
+    college: {
+      h3: "ENSEIGNEMENT SECONDAIRE GENERAL Niveau I (Collège d'Enseignement Général Public)",
+      localisation: localisation(false, true),
+      complementaires: `
         <p>1. Nombre de l'EPP dans la ZAP :</p>
         <p>2. Nombre du collège dans la ZAP :</p>
         <p>3. Liste des collèges environnant :</p>
-        <table>
-          <tr><th>Nom de l'établissement</th><th>Code établissement</th><th>Distance avec le nouveau lycée (km)</th><th>Obstacle avec le nouveau lycée (à préciser)</th><th>Effectif total des élèves</th><th>Nombre de salle de classe utilisé</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
+        ${tableEnvironnants("lycée")}
+      `,
+      aire: `
+        <div class="titre-section">III. AIRE DE RECRUTEMENT DU NOUVEAU COLLÈGE  (Liste des EPP alimente le futur collège)</div>
+        ${tableAireEcoles("collège", "CEPE", "T5")}
+      `,
+      titreSituation: "IV. SITUATION DU NOUVEAU COLLÈGE ",
+      evolution: tableEvolution(["T6", "T7", "T8", "T9"]),
+      titreInfra: "Infrastructures existantes du nouveau collège ",
+    },
 
-        <div class="titre-section">III. AIRE DE RECRUTEMENT DU NOUVEAU COLLÈGE / COLLÈGE À RÉGULARISER (Liste des EPP alimente le futur collège)</div>
-        <table>
-          <tr><th>Nom de l'établissement</th><th>Code établissement</th><th>Distance par rapport au nouveau collège</th><th colspan="4">Résultat CEPE</th><th colspan="4">Effectif T5</th></tr>
-          <tr><th></th><th></th><th></th><th>Année n-3</th><th>Année n-2</th><th>Année n-1</th><th>Année n</th><th>Année n-3</th><th>Année n-2</th><th>Année n-1</th><th>Année n</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-
-        <div class="titre-section">IV. SITUATION DU NOUVEAU COLLÈGE / COLLÈGE À RÉGULARISER</div>
-        <p>1. Evolution d'effectif et redoublant des élèves de trois dernières années scolaires :</p>
-        <table>
-          <tr><th></th><th colspan="4">Année n-2</th><th colspan="4">Année n-1</th><th colspan="4">Année n</th></tr>
-          <tr><th>Classe</th><th>T6</th><th>T7</th><th>T8</th><th>T9</th><th>T6</th><th>T7</th><th>T8</th><th>T9</th><th>T6</th><th>T7</th><th>T8</th><th>T9</th></tr>
-          <tr><td class="gauche">Effectif</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-          <tr><td class="gauche">Dont redoublant</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-
-        <p>2. Infrastructures existantes du nouveau collège / collège à régulariser :</p>
-        <table>
-          <tr><th>Nombre du bâtiment</th><th>Type du bâtiment (1)</th><th>Nombre de salle de classe</th><th>Nombre de place assise</th><th>Existence de bureau (2)</th><th>Existence de point d'eau (2)</th><th>Nombre de latrine</th><th>Existence du terrain de sport (2)</th><th>Superficie du domaine scolaire (m2)</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-        <p><em>(1) : En dur, semi dur, tout en matériaux locaux ; (2) : oui/non</em></p>
-
-        <p>3. Renseignement sur les personnels</p>
-        <table>
-          <tr><th>Nom et Prénoms</th><th>Fonction (3)</th><th>Statut (4)</th><th>Diplôme académique le plus élevé</th><th>Spécialité (5)</th><th>Diplôme pédagogique</th><th>Matière enseignée (6)</th><th>Date de prise de service</th></tr>
-          <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        </table>
-        <p><em>(3) : Enseignant, Proviseur, ... ; (4) : Fonctionnaire, Contractuel, FRAM... ; (5) : Gestion, Mathématiques, ... ; (6) : Malagasy, Français, ...</em></p>
-
-        <div class="signature">
-          <p>Fait à ........................ ; le ........................</p>
-          <p>L'agent ayant vérifié sur terrain</p>
-          <p>Titre : ........................</p>
-          <p>Nom et prénoms : ........................</p>
-          <p>Cachet</p>
-        </div>
-      `;
-    }
-    // Lycée
-    return `
-      <h2>C. ENSEIGNEMENT SECONDAIRE GENERAL Niveau II (Lycée d'Enseignement Général)</h2>
-      
-      <div class="titre-section">I. LOCALISATION</div>
-      <div class="info-ligne">DREN : <span>${dren}</span></div>
-      <div class="info-ligne">CISCO : <span>${cisco}</span></div>
-      <div class="info-ligne">ZAP : <span>${zap}</span></div>
-      <div class="info-ligne">Commune : <span>${commune}</span></div>
-      <div class="info-ligne">Fokontany : <span>${fokontany}</span></div>
-      <div class="info-ligne">Nom d'établissement : <span>${nomEtab}</span></div>
-
-      <div class="titre-section">II. INFORMATIONS COMPLEMENTAIRES</div>
-      <p>1. Nombre de CEG dans la ZAP :</p>
-      <p>2. Nombre du Lycée dans la CISCO :</p>
-      <p>3. Liste des lycées environnant :</p>
-      <table>
-        <tr><th>Nom de l'établissement</th><th>Code établissement</th><th>Distance avec le nouveau lycée (km)</th><th>Obstacle avec le nouveau lycée (à préciser)</th><th>Effectif total des élèves</th><th>Nombre de salle de classe utilisé</th></tr>
-        <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        <tr><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-      </table>
-
-      <div class="titre-section">III. AIRE DE RECRUTEMENT DU NOUVEAU LYCÉE / LYCÉE À RÉGULARISER (Liste des CEG alimente le futur lycée)</div>
-      <table>
-        <tr><th>Nom de l'établissement</th><th>Code établissement</th><th>Distance par rapport au nouveau lycée</th><th colspan="4">Résultat BEPC</th><th colspan="4">Effectif T9</th></tr>
-        <tr><th></th><th></th><th></th><th>Année n-3</th><th>Année n-2</th><th>Année n-1</th><th>Année n</th><th>Année n-3</th><th>Année n-2</th><th>Année n-1</th><th>Année n</th></tr>
-        <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-      </table>
-
-      <div class="titre-section">IV. SITUATION DU NOUVEAU LYCÉE / LYCÉE À RÉGULARISER</div>
-      <p>1. Evolution d'effectif et redoublant des élèves de trois dernières années scolaires :</p>
-      <table>
-        <tr><th></th><th colspan="3">Année n-2</th><th colspan="3">Année n-1</th><th colspan="3">Année n</th></tr>
-        <tr><th>Classe</th><th>2nde</th><th>1ère</th><th>Tle</th><th>2nde</th><th>1ère</th><th>Tle</th><th>2nde</th><th>1ère</th><th>Tle</th></tr>
-        <tr><td class="gauche">Effectif</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        <tr><td class="gauche">Dont redoublant</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-        <tr><td class="gauche">Total</td><td colspan="3"></td><td colspan="3"></td><td colspan="3"></td></tr>
-      </table>
-
-      <p>2. Infrastructures existantes du nouveau lycée / lycée à régulariser :</p>
-      <table>
-        <tr><th>Nombre du bâtiment</th><th>Type du bâtiment (1)</th><th>Nombre de salle de classe</th><th>Nombre de place assise</th><th>Existence de bureau (2)</th><th>Existence de point d'eau (2)</th><th>Nombre de latrine</th><th>Existence du terrain de sport (2)</th><th>Superficie du domaine scolaire (m2)</th></tr>
-        <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-      </table>
-      <p><em>(1) : En dur, semi dur, tout en matériaux locaux ; (2) : oui/non</em></p>
-
-      <p>3. Renseignement sur les personnels</p>
-      <table>
-        <tr><th>Nom et Prénoms</th><th>Fonction (3)</th><th>Statut (4)</th><th>Diplôme académique le plus élevé</th><th>Spécialité (5)</th><th>Diplôme pédagogique</th><th>Matière enseignée (6)</th><th>Date de prise de service</th></tr>
-        <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-      </table>
-      <p><em>(3) : Enseignant, Proviseur, ... ; (4) : Fonctionnaire, Contractuel, FRAM... ; (5) : Gestion, Mathématiques, ... ; (6) : Malagasy, Français, ...</em></p>
-
-      <div class="signature">
-        <p>Fait à ........................ ; le ........................</p>
-        <p>L'agent ayant vérifié sur terrain</p>
-        <p>Titre : ........................</p>
-        <p>Nom et prénoms : ........................</p>
-        <p>Cachet</p>
-      </div>
-    `;
+    lycee: {
+      h3: "ENSEIGNEMENT SECONDAIRE GENERAL Niveau II (Lycée d'Enseignement Général)",
+      localisation: localisation(false, false),
+      complementaires: `
+        <p>1. Nombre de CEG dans la ZAP :</p>
+        <p>2. Nombre du Lycée dans la CISCO :</p>
+        <p>3. Liste des lycées environnant :</p>
+        ${tableEnvironnants("lycée")}
+      `,
+      aire: `
+        <div class="titre-section">III. AIRE DE RECRUTEMENT DU NOUVEAU LYCÉE (Liste des CEG alimente le futur lycée)</div>
+        ${tableAireEcoles("lycée", "BEPC", "T9")}
+      `,
+      titreSituation: "IV. SITUATION DU NOUVEAU LYCÉE",
+      evolution: tableEvolution(["2nde", "1ère", "Tle"], true),
+      titreInfra: "Infrastructures existantes du nouveau lycée",
+    },
   };
 
-  const htmlComplet = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${htmlCommun(type)}</body></html>`;
+  const n = NIVEAUX[type] || NIVEAUX.primaire;
+
+  // ✅ Régularisation : 1. Evolution  2. Infrastructures  3. Personnels
+  // ✅ Nouvelle création : 1. Infrastructures  2. Personnels (pas d'évolution d'effectifs)
+  const blocEvolution = nouvelleCreation
+    ? ""
+    : `
+      <p>1. Evolution d'effectif et redoublant des élèves de trois dernières années scolaires :</p>
+      ${n.evolution}
+    `;
+  const numInfra = nouvelleCreation ? "1" : "2";
+  const numPersonnel = nouvelleCreation ? "2" : "3";
+
+  const body = `
+    <h2>FICHE TECHNIQUE POUR UNE DEMANDE D'OUVERTURE OU RÉGULARISATION D'UN ÉTABLISSEMENT SCOLAIRE PUBLIC</h2>
+    <h3>${n.h3}</h3>
+
+    ${n.localisation}
+
+    <div class="titre-section">II. INFORMATIONS COMPLEMENTAIRES</div>
+    ${n.complementaires}
+
+    ${n.aire}
+
+    <div class="titre-section">${n.titreSituation}</div>
+    ${blocEvolution}
+
+    <p>${numInfra}. ${n.titreInfra} :</p>
+    ${TABLE_INFRA}
+
+    <p>${numPersonnel}. Renseignement sur les personnels</p>
+    ${TABLE_PERSONNEL}
+
+    ${SIGNATURE_HTML}
+  `;
+
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${body}</body></html>`;
+}
+// ---BUILDER-END---
+
+export default function ModeleFicheTechnique({ ouvert, onClose, niveau, demande, typeDemande }) {
+  const type = detecterTypeNiveau(niveau);
+
+  // Le type de demande peut venir de la prop ou de l'objet `demande`
+  const typeEffectif = typeDemande || demande?.type_demande || "";
+  const nouvelleCreation = !estRegularisation(typeEffectif);
+
+  const d = demande || {};
+  const loc = d.localisation_detail || d.localisation || {};
+
+  const htmlComplet = construireHtmlModele(type, nouvelleCreation, {
+    dren: loc.dren || d.code_dren || "",
+    cisco: loc.cisco || d.code_cisco || "",
+    zap: loc.zap || "",
+    commune: loc.commune || "",
+    fokontany: loc.fokontany || "",
+    village: loc.village || "",
+    nomEtab: d.nom_etab || "",
+    codeEtab: d.code_etab || "",
+  });
+
+  const telechargerModele = () => {
+    const blob = new Blob(["\ufeff", htmlComplet], { type: "application/msword;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Modele_Fiche_Technique_${type}${nouvelleCreation ? "_nouvelle_creation" : ""}.doc`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <Dialog open={ouvert} onOpenChange={(o) => !o && onClose()}>
@@ -314,7 +286,7 @@ export default function ModeleFicheTechnique({ ouvert, onClose, niveau, demande 
         <DialogHeader className="border-b px-6 py-4 shrink-0 bg-white dark:bg-slate-950">
           <div className="flex items-center gap-3 pr-8">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2f4a8a]">
-              <Printer className="h-4 w-4 text-white" />
+              <FileDown className="h-4 w-4 text-white" />
             </div>
             <div>
               <DialogTitle className="text-base sm:text-lg font-semibold leading-tight">
@@ -322,6 +294,11 @@ export default function ModeleFicheTechnique({ ouvert, onClose, niveau, demande 
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-1">
                 Niveau : <strong className="text-foreground/80">{niveau || "—"}</strong>
+                {typeEffectif ? (
+                  <>
+                    {" · "}Demande : <strong className="text-foreground/80">{typeEffectif}</strong>
+                  </>
+                ) : null}
               </DialogDescription>
             </div>
           </div>
@@ -339,8 +316,8 @@ export default function ModeleFicheTechnique({ ouvert, onClose, niveau, demande 
         </div>
 
         <div className="flex justify-end gap-2 border-t px-6 py-3 shrink-0 bg-white dark:bg-slate-950">
-          <Button onClick={() => window.open(`data:text/html;charset=utf-8,${encodeURIComponent(htmlComplet)}`, "_blank")} variant="outline" className="gap-2">
-            <Printer className="h-4 w-4" /> Imprimer
+          <Button onClick={telechargerModele} className="gap-2 bg-[#2f4a8a] hover:bg-[#2f4a8a]/90 text-white">
+            <FileDown className="h-4 w-4" /> Télécharger le modèle
           </Button>
           <DialogClose asChild>
             <Button variant="outline">Fermer</Button>
