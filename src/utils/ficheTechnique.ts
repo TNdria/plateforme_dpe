@@ -1,3 +1,4 @@
+
 // @ts-nocheck
 import {
   toNumber, toNum, premierNonVide, fmtFr, esc, fmtMilliers, fmtDistanceFiche,
@@ -32,7 +33,6 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
 
   const villageNonEligible = getVillageNonEligible(demande);
   const zoneProposee = getZoneProposee(demande);
-  const remplaceVillage = Boolean(zoneProposee?.aUnNom);
 
   const nomEtab = fmtFr(
     zoneProposee && zoneProposee.aUnNom ? zoneProposee.nom : demande?.nom_etab
@@ -97,13 +97,12 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     demande?.info_complementaire?.superficie_terrain,
   );
 
-  // ✅ AIRE DE RECRUTEMENT : même source + même filtre Voronoï que DemandeDetailModal
-  //    (nouvelle création ET régularisation) → même nombre de lignes dans la fiche et dans le détail.
+  // Aire de recrutement : même source et même filtre Voronoï que le détail.
   const aireBrute = getAireRecrutementAnalyse(demande);
-  const prochesPourAire = getEtablissementsProchesAnalyse(demande); // identique au modal
+  const prochesPourAire = getEtablissementsProchesAnalyse(demande);
   const aire = filtrerAireRecrutementVoronoi(demande, aireBrute, prochesPourAire);
 
-  // Table des établissements proches (indépendante du filtrage de l'aire)
+  // Tableau des établissements proches, indépendant du filtre de l'aire.
   const proches = getEtablissementsProchesPourNiveau(demande);
 
   const pieces = getPiecesAnalyse(demande);
@@ -114,12 +113,15 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
       normaliserAnneeLabel(b?.annee ?? b?.annee_scolaire)
     )
   );
+
   const dernieresAnnees = evolutionTriee.slice(-3);
+
   const anneeDerniereConnue =
     normaliserAnneeLabel(
       evolutionTriee[evolutionTriee.length - 1]?.annee ??
         evolutionTriee[evolutionTriee.length - 1]?.annee_scolaire
     ) || anneeScolaireCourante();
+
   const effectifDerniere = calculerDernierEffectifConnu(demande);
 
   const anneeEnquete = anneeDerniereConnue;
@@ -127,22 +129,29 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
 
   const th = (txt, attrs = "") => `<th ${attrs}>${esc(txt)}</th>`;
   const td = (txt, attrs = "") => `<td ${attrs}>${esc(txt)}</td>`;
+
   const tbl = (thead, tbody, cls = "", largeurs = []) => {
     const colgroup = largeurs.length
       ? `<colgroup>${largeurs.map((w) => `<col style="width:${w}%" width="${w}%" />`).join("")}</colgroup>`
       : "";
+
     const corps = tbody.replace(/<tr class="total">[\s\S]*?<\/tr>/g, (m) =>
       m.replace(/<td /g, '<td style="font-weight:bold;" ')
     );
+
     return `<table class="${cls}" width="100%" border="1" cellspacing="0" cellpadding="4">${colgroup}<thead>${thead}</thead><tbody>${corps}</tbody></table>`;
   };
+
   const source = (txt) => `<p class="source"><u>Source</u> : ${esc(txt)}</p>`;
   const tiret = (html) => `<p class="tiret">–&nbsp;&nbsp;${html}</p>`;
   const puce = (html) => `<p class="puce-titre">•&nbsp;&nbsp;${html}</p>`;
   const vide = `<p class="vide">NÉANT</p>`;
+
   const section = (num, titre) =>
     `<h2><span class="num">${num} -</span>&nbsp;&nbsp;&nbsp;<u>${esc(titre)}</u> :</h2>`;
+
   const sousTitre = (num, titre) => `<h3>${num ? `${num} - ` : ""}${esc(titre)}</h3>`;
+
   const ligneLoc = (label, valeur) =>
     `<p class="loc">${esc(label).padEnd(10, " ").replace(/ /g, "&nbsp;")}<span class="deux-points">:</span> <strong>${esc(valeur)}</strong></p>`;
 
@@ -150,9 +159,11 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     if (zoneProposee && zoneProposee.aUnNom) {
       return ` <em>(zone éligible : ${esc(zoneProposee.nom)})</em>`;
     }
+
     if (villageNonEligible?.nom) {
       return ` <em>(village initial : ${esc(villageNonEligible.nom)}, non éligible)</em>`;
     }
+
     return "";
   })();
 
@@ -170,7 +181,8 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     : vide;
 
   const anneeOuvertureProv = regularisation?.date_ouverture
-    ? anneeScolaireDepuisDate(regularisation.date_ouverture) : null;
+    ? anneeScolaireDepuisDate(regularisation.date_ouverture)
+    : null;
 
   const lieuImplantation =
     [village !== "—" ? village : "", fokontany !== "—" ? `fokontany ${fokontany}` : ""]
@@ -187,6 +199,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
         + (zoneProposee.fokontany ? ` (fokontany ${esc(zoneProposee.fokontany)})` : "")
         + (zoneProposee.commune ? `, commune ${esc(zoneProposee.commune)}` : "")
       );
+
       if (villageNonEligible?.nom) {
         html += tiret(
           `Village initialement sélectionné : <strong>${esc(villageNonEligible.nom)}</strong> `
@@ -200,6 +213,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
         + (zoneProposee.commune ? `, commune ${esc(zoneProposee.commune)}` : "")
         + ` — affichée sur la carte à côté du village non éligible`
       );
+
       if (villageNonEligible?.nom) {
         html += tiret(
           `Village initialement sélectionné : <strong>${esc(villageNonEligible.nom)}</strong> `
@@ -236,73 +250,51 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   const carteHtml = carteBase64
     ? `<div class="carte"><img src="${carteBase64}" alt="Analyse spatiale" class="carte-image" width="680" /><p class="carte-source">${lat !== null && lng !== null ? `Coordonnées : ${lat.toFixed(5)}, ${lng.toFixed(5)} — ` : ""}SOURCE MEN / DPE ${new Date().getFullYear()}</p></div>`
     : lat !== null && lng !== null
-    ? `<p class="vide">Carte en cours de génération… (coordonnées : ${lat.toFixed(5)}, ${lng.toFixed(5)})</p>`
-    : `<p class="vide">Coordonnées GPS non disponibles pour la carte.</p>`;
+      ? `<p class="vide">Carte en cours de génération… (coordonnées : ${lat.toFixed(5)}, ${lng.toFixed(5)})</p>`
+      : `<p class="vide">Coordonnées GPS non disponibles pour la carte.</p>`;
 
   let aireTableHtml = vide;
   let totauxAnnuelsAire = [];
 
-  // ✅ COLLÈGE ET LYCÉE : 3 dernières années T5 / T9
   if (aire.length && estEcole) {
     const LABEL_DERNIERE = "Dernière année connue";
-    
-    // Clé cible : T5 pour collège, T9 pour lycée
-    const cleEffectifCible = niveauKey === "lycee" ? "eff_t9" : "eff_t5";
 
-    // Extraction des séries d'effectifs pour chaque école de l'aire
+    const valeurUnique = (item) =>
+      toNumber(niveauKey === "lycee" ? item?.effectif_t9 ?? item?.effectif : item?.effectif_t5 ?? item?.effectif);
+
     const series = aire.map((item) => {
-      let s = extraireSerieEffectifs(item);
-      
-      if (!Object.keys(s).length) {
-        const u = toNumber(item?.[cleEffectifCible] ?? item?.effectif);
-        if (u !== null) s = { [LABEL_DERNIERE]: u };
-      }
+      const s = extraireSerieEffectifs(item);
+      if (Object.keys(s).length) return s;
 
-      // Support du format "effectifs_par_annee" envoyé par le backend
-      const anneesItem = Object.keys(item || {}).filter(k => 
-        /^\d{4}[-_]\d{4}$/.test(k) || /^\d{4}_\d{4}$/.test(k)
-      );
-
-      if (anneesItem.length) {
-        anneesItem.forEach(annee => {
-          const val = item[`${cleEffectifCible}_${annee}`] ?? item[`${annee}_${cleEffectifCible}`] ?? item[annee];
-          if (val !== undefined && val !== null) {
-            s[annee.replace("-", "_")] = toNumber(val);
-          }
-        });
-      }
-
-      return s;
+      const u = valeurUnique(item);
+      return u !== null ? { [LABEL_DERNIERE]: u } : {};
     });
 
-    // Tri chronologique et sélection des 3 dernières années
-    const toutesLesAnnees = Array.from(new Set(series.flatMap((s) => Object.keys(s))))
-      .filter(a => a !== LABEL_DERNIERE)
-      .sort((a, b) => a.localeCompare(b));
+    const annees = Array.from(new Set(series.flatMap((s) => Object.keys(s)))).sort((a, b) => {
+      if (a === LABEL_DERNIERE) return 1;
+      if (b === LABEL_DERNIERE) return -1;
+      return a.localeCompare(b);
+    });
 
-    const dernieres3Annees = toutesLesAnnees.slice(-3);
-    
-    const colonnes = toutesLesAnnees.length > 0 
-      ? [...dernieres3Annees, ...(series.some(s => s[LABEL_DERNIERE] !== undefined) ? [LABEL_DERNIERE] : [])]
-      : [LABEL_DERNIERE];
-
+    const colonnes = annees.length ? annees : [LABEL_DERNIERE];
     const totaux = colonnes.map((c) => series.reduce((acc, s) => acc + (s[c] ?? 0), 0));
+
     totauxAnnuelsAire = totaux;
 
-    const head = `<tr>${th("CODE ETAB", 'rowspan="2"')}${th(cfg.aireNomCol, 'rowspan="2"')}${th(`Distance par rapport ${cfg.auNouveau} à vol d'oiseau`, 'rowspan="2"')}${th(cfg.aireEffLabel, `colspan="${colonnes.length}"`)}</tr><tr>${colonnes.map((c) => th(c.replace("_", "-"))).join("")}</tr>`;
+    const head = `<tr>${th("CODE ETAB", 'rowspan="2"')}${th(cfg.aireNomCol, 'rowspan="2"')}${th(`Distance par rapport ${cfg.auNouveau} à vol d'oiseau`, 'rowspan="2"')}${th(cfg.aireEffLabel, `colspan="${colonnes.length}"`)}</tr><tr>${colonnes.map((c) => th(c)).join("")}</tr>`;
 
     const body = aire.map((item, i) => {
       const s = series[i];
       const nom = item?.nom_inferieur ?? item?.nom_ecole ?? getNomAireItem(item);
+
       return `<tr>${td(getCodeAireItem(item), 'class="c"')}${td(nom)}${td(fmtDistanceFiche(item?.distance_future ?? item?.distance_km ?? item?.distance), 'class="c"')}${colonnes.map((c) => td(s[c] !== undefined ? s[c] : "—", 'class="c"')).join("")}</tr>`;
     }).join("") + `<tr class="total">${td("Total", 'colspan="3"')}${totaux.map((t) => td(t, 'class="c"')).join("")}</tr>`;
 
     aireTableHtml = tbl(head, body, "aire");
-  } 
-  // ✅ PRIMAIRE ET PRÉSCOLAIRE : population (comportement inchangé)
-  else if (aire.length) {
+  } else if (aire.length) {
     const popTotal = aire.reduce((acc, item) =>
       acc + toNum(item?.population ?? item?.population_scolarisable), 0);
+
     totauxAnnuelsAire = [popTotal];
 
     const head = `<tr>${th("N°")}${th("Fokontany")}${th("Nom du village")}${th(`Distance par rapport ${cfg.auNouveau} à vol d'oiseau`)}${th("Population")}</tr>`;
@@ -315,6 +307,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   }
 
   const nbAirePad = String(aire.length).padStart(2, "0");
+
   const introEvaluation = aire.length
     ? `D'après la demande d'ouverture ${esc(cfg.de)}${esc(cfg.court)} ${esc(nomEtab)}, la zone de recrutement est formée par les <strong>${nbAirePad}</strong> ${esc(cfg.aireNom)} dont les renseignements sont cités ci-après :`
     : `Aucune donnée d'aire de recrutement n'a été renseignée dans la demande d'ouverture ${esc(cfg.de)}${esc(cfg.court)} ${esc(nomEtab)}.`;
@@ -326,6 +319,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   });
 
   const rayonProches = RAYON_TABLEAU_PROCHES_KM[niveauKey] ?? 5;
+
   const effectifTotalProches = prochesTries.reduce((acc, p) =>
     acc + toNum(p?.effectif ?? p?.effectif_total), 0);
 
@@ -342,9 +336,11 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   const colsClasses = NIVEAU_COLONNES_EFFECTIF[niveauKey] || [];
 
   let effectifsHtml = "";
+
   if (estRegularisation) {
     if (dernieresAnnees.length && colsClasses.length) {
       const k = colsClasses.length;
+
       const head = `<tr>${th("")}${dernieresAnnees.map((e) => th(normaliserAnneeLabel(e?.annee ?? e?.annee_scolaire) || "—", `colspan="${k}"`)).join("")}</tr><tr>${th("CLASSE", 'class="l"')}${dernieresAnnees.map(() => colsClasses.map((c) => th(c.label)).join("")).join("")}</tr>`;
 
       const body = `<tr>${td("EFFECTIFS", 'class="l b"')}${dernieresAnnees.map((e) => colsClasses.map((c) => td(toNumber(e?.[c.key]) ?? "—", 'class="c"')).join("")).join("")}</tr><tr class="total">${td("Total", 'class="l"')}${dernieresAnnees.map((e) => td(toNum(e?.effectif_total), `colspan="${k}" class="c"`)).join("")}</tr>`;
@@ -362,6 +358,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   const nbBureaux = premierNonVide(sourceInfra?.nombre_bureau, sourceInfra?.nbr_bureau, sourceInfra?.bureau, ressources?.nombre_bureau, ressources?.nbr_bureau, ressources?.bureau);
   const nbLatrines = premierNonVide(sourceInfra?.latrine_total, ressources?.latrine_total);
   const nbPointsEau = premierNonVide(sourceInfra?.nombre_point_eau, sourceInfra?.nbr_point_eau, sourceInfra?.point_eau, ressources?.nombre_point_eau, ressources?.nbr_point_eau, ressources?.point_eau);
+
   const terrainSport = (() => {
     const candidats = [
       sourceInfra?.terrain_sport,
@@ -371,15 +368,19 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
       demande?.terrain_sport,
       demande?.terrain_de_sport,
     ];
+
     for (const v of candidats) {
       if (v === true || v === false) return v;
       if (v === 0 || v === 1) return Boolean(v);
+
       if (typeof v === "string" && v.trim() !== "") {
         const s = v.trim().toLowerCase();
+
         if (["true", "1", "oui", "yes", "bon", "x"].includes(s)) return true;
         if (["false", "0", "non", "no", "aucun"].includes(s)) return false;
       }
     }
+
     return false;
   })();
 
@@ -391,6 +392,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     );
 
   const personnelDetail = getPersonnelDetailAnalyse(demande);
+
   let personnelTableHtml = vide;
   let modePersonnel = "aucun";
   let nbEnseignants = 0;
@@ -399,6 +401,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
 
   if (Array.isArray(personnelDetail) && personnelDetail.length > 0) {
     const premier = personnelDetail[0] || {};
+
     const estFicheEnseignant =
       "nom_enseignant" in premier || "nom_prenoms" in premier ||
       "date_entreeAdmin" in premier || "date_entree" in premier ||
@@ -412,14 +415,18 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
       const lignes = personnelDetail.map((p, i) => {
         const nom = p?.nom_enseignant || p?.nom_prenoms || p?.nomPrenoms ||
           [p?.nom, p?.prenoms].filter(Boolean).join(" ") || "—";
+
         const dateEntree = p?.agent_etat_entree_administration || p?.date_entree_admin ||
           p?.date_entree || p?.date_entree_administration ||
           p?.date_entree_dans_administration || "—";
+
         const statut = p?.statut ?? p?.statut2 ?? "—";
 
         const matieres = [p?.matiere_enseignee_1, p?.matiere_enseignee_2, p?.matiere_enseignee_3]
           .filter((m) => m !== null && m !== undefined && String(m).trim() !== "");
-        const matiere = matieres.length ? matieres.join(", ")
+
+        const matiere = matieres.length
+          ? matieres.join(", ")
           : Array.isArray(p?.matieres) ? p.matieres.join(", ")
           : p?.matiere_enseignee ?? p?.matiere ?? p?.matieres ?? "—";
 
@@ -435,11 +442,15 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
       );
     } else {
       modePersonnel = "agrege";
+
       const tri = [...personnelDetail].sort((a, b) =>
         String(a?.annee_scolaire ?? a?.annee ?? "").localeCompare(String(b?.annee_scolaire ?? b?.annee ?? ""))
       );
+
       const derniere = tri[tri.length - 1] || {};
+
       nbEnseignants = toNum(derniere?.nombre_enseignants ?? derniere?.nombre_enseignant);
+
       nbPayesEtat = toNum(derniere?.nombre_enseignant_fonctionnaire ?? derniere?.nombre_fonctionnaire) +
         toNum(derniere?.nombre_enseignant_subventionne ?? derniere?.nombre_subventionne);
 
@@ -455,25 +466,30 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   const personnelHtml = puce(`<strong>${estRegularisation ? "Renseignement du personnel" : "Enseignants pour la nouvelle création"}</strong>`) + personnelTableHtml;
 
   const plusProche = prochesTries.find((p) => toNumber(p?.distance_km ?? p?.distance) !== null);
+
   const c1 = plusProche
     ? `${esc(cfg.article)} ${esc(cfg.court)} <strong>${esc(String(plusProche?.nom || plusProche?.nom_etab || plusProche?.nom_etablissement || "—").toUpperCase())}</strong> le plus proche se situe à <strong>${esc(fmtDistanceFiche(plusProche?.distance_km ?? plusProche?.distance))}</strong> à vol d'oiseau.`
     : getDistancePlusProche(demande) !== null
-    ? `L'établissement existant le plus proche se situe à <strong>${esc(fmtDistanceFiche(getDistancePlusProche(demande)))}</strong> à vol d'oiseau.`
-    : `Aucun établissement existant de même niveau n'est recensé à proximité dans le dossier.`;
+      ? `L'établissement existant le plus proche se situe à <strong>${esc(fmtDistanceFiche(getDistancePlusProche(demande)))}</strong> à vol d'oiseau.`
+      : `Aucun établissement existant de même niveau n'est recensé à proximité dans le dossier.`;
 
   const totauxValides = totauxAnnuelsAire.filter((n) => Number.isFinite(n));
   const minAire = totauxValides.length ? Math.min(...totauxValides) : null;
   const maxAire = totauxValides.length ? Math.max(...totauxValides) : null;
   const dernierTotalAire = totauxValides.length ? totauxValides[totauxValides.length - 1] : null;
 
-  const sujetAire = estEcole ? "L'effectif des élèves susceptibles de fréquenter" : "La population scolarisable susceptible de fréquenter";
+  const sujetAire = estEcole
+    ? "L'effectif des élèves susceptibles de fréquenter"
+    : "La population scolarisable susceptible de fréquenter";
+
   const c2 = maxAire === null || maxAire === 0
     ? `Les données d'effectif de l'aire de recrutement ne sont pas disponibles dans le détail de la demande.`
     : minAire === maxAire
-    ? `${sujetAire} ${esc(cfg.leNouveau)} <strong>${esc(nomEtab)}</strong> dans sa zone de recrutement est de <strong>${esc(maxAire)}</strong>.`
-    : `${sujetAire} ${esc(cfg.leNouveau)} <strong>${esc(nomEtab)}</strong> dans sa zone de recrutement varie de <strong>${esc(minAire)}</strong> à <strong>${esc(maxAire)}</strong>.`;
+      ? `${sujetAire} ${esc(cfg.leNouveau)} <strong>${esc(nomEtab)}</strong> dans sa zone de recrutement est de <strong>${esc(maxAire)}</strong>.`
+      : `${sujetAire} ${esc(cfg.leNouveau)} <strong>${esc(nomEtab)}</strong> dans sa zone de recrutement varie de <strong>${esc(minAire)}</strong> à <strong>${esc(maxAire)}</strong>.`;
 
   const seuil = SEUIL_EFFECTIF_MIN[niveauKey] ?? null;
+
   const comparerSeuil = (n) => {
     if (seuil === null) return "";
     if (n >= seuil) return `, soit conforme au seuil minimum requis par la carte scolaire (<strong>${esc(seuil)}</strong> élèves)`;
@@ -482,6 +498,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   };
 
   let c3;
+
   if (estRegularisation) {
     c3 = evolutionTriee.length > 0
       ? `Pour l'année scolaire <strong>${esc(anneeDerniereConnue)}</strong>, <strong>${esc(effectifDerniere)}</strong> élève(s) sont inscrits${comparerSeuil(effectifDerniere)}.`
@@ -493,24 +510,30 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
   }
 
   let c4;
+
   if (nbEnseignants === 0) {
     c4 = `Aucune information sur le personnel enseignant n'est renseignée dans la demande.`;
   } else {
     let diplomeTxt = "";
+
     if (modePersonnel === "detail") {
       if (nbDiplomes === 0) diplomeTxt = `, dont aucun n'est diplômé de licence ou plus`;
       else if (nbDiplomes / nbEnseignants >= 0.5) diplomeTxt = `, majoritairement diplômés de licence ou plus`;
       else diplomeTxt = `, dont <strong>${nbDiplomes}</strong> diplômé(s) de licence ou plus`;
     }
+
     const etatTxt = nbPayesEtat === 0
       ? `, mais <strong>aucun enseignant n'est payé par l'État</strong>`
       : `, et <strong>${nbPayesEtat}</strong> sont payé(s) par l'État`;
+
     c4 = `Le personnel enseignant ${estRegularisation ? "est" : "prévu est"} composé de <strong>${nbEnseignants}</strong> agent(s)` + diplomeTxt + etatTxt + `.`;
   }
 
   const surfaceNum = toNumber(surfaceTerrain);
   const normeSurface = SURFACE_NORME_M2[niveauKey] ?? 2000;
+
   let c5;
+
   if (surfaceNum === null || surfaceNum === 0) {
     c5 = `La surface du terrain disponible pour la construction des infrastructures scolaires n'est pas renseignée.`;
   } else if (surfaceNum >= normeSurface * 1.5) {
@@ -525,18 +548,43 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     if (zoneProposee && zoneProposee.aUnNom) {
       return `Le village initialement sélectionné${villageNonEligible?.nom ? ` (« ${esc(villageNonEligible.nom)} »)` : ""} n'est pas éligible à une nouvelle création. La zone éligible <strong>${esc(zoneProposee.nom)}</strong> a été retenue pour l'implantation de ${esc(cfg.leNouveau)}.`;
     }
+
     if (zoneProposee && !zoneProposee.aUnNom) {
       return `Le village initialement sélectionné${villageNonEligible?.nom ? ` (« ${esc(villageNonEligible.nom)} »)` : ""} n'est pas éligible à une nouvelle création. Une zone éligible <strong>sans nom</strong> a été proposée à proximité et affichée sur la carte à côté du village non éligible.`;
     }
+
     if (villageNonEligible?.nom) {
       return `Le village <strong>${esc(villageNonEligible.nom)}</strong> n'est pas éligible à une nouvelle création.`;
     }
+
     return "";
   })();
 
-  const verdictHtml = analyseValidee === true
-    ? `Au vu de ces éléments, le comité <strong>suggère l'ouverture</strong> ${esc(cfg.de)}${esc(cfg.long)} <strong>${esc(nomEtab)}</strong>, les conditions essentielles pour la création officielle de l'établissement étant respectées.`
-    : `Au vu de ces éléments, le comité <strong>ne suggère pas l'ouverture</strong> ${esc(cfg.de)}${esc(cfg.long)} <strong>${esc(nomEtab)}</strong>, étant donné que les conditions essentielles pour la création officielle de l'établissement ne sont pas encore entièrement respectées.`;
+  // ==========================================================
+  // CONCLUSION CORRIGÉE POUR LES RÉGULARISATIONS
+  // Préscolaire, primaire et collège uniquement.
+  // ==========================================================
+
+  const estRegularisationNiveauConcerne =
+    estRegularisation &&
+    ["prescolaire", "primaire", "college"].includes(niveauKey);
+
+  let verdictHtml = "";
+
+  if (estRegularisationNiveauConcerne) {
+    if (analyseValidee === true) {
+      verdictHtml =
+        `Au regard de ces éléments, l’ouverture officielle ${esc(cfg.de)}${esc(cfg.long)} <strong>${esc(nomEtab)}</strong> est suggérée.`;
+    } else {
+      verdictHtml =
+        `Au regard de ces éléments, l’ouverture officielle ${esc(cfg.de)}${esc(cfg.long)} <strong>${esc(nomEtab)}</strong> n’est pas suggérée, dans la mesure où les conditions exigées par les normes de la carte scolaire ne sont pas encore remplies.`;
+    }
+  } else {
+    // Ancienne formulation conservée pour les autres cas.
+    verdictHtml = analyseValidee === true
+      ? `Au vu de ces éléments, le comité <strong>suggère l'ouverture</strong> ${esc(cfg.de)}${esc(cfg.long)} <strong>${esc(nomEtab)}</strong>, les conditions essentielles pour la création officielle de l'établissement étant respectées.`
+      : `Au vu de ces éléments, le comité <strong>ne suggère pas l'ouverture</strong> ${esc(cfg.de)}${esc(cfg.long)} <strong>${esc(nomEtab)}</strong>, étant donné que les conditions essentielles pour la création officielle de l'établissement ne sont pas encore entièrement respectées.`;
+  }
 
   const verdictComplet = mentionEligibilite
     ? `${mentionEligibilite} ${verdictHtml}`
@@ -579,7 +627,7 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
     .carte-source { font-size: 9pt; color: #000000; margin-top: 4px; text-align: center; }
     .conclusion { margin-top: 4px; }
     .verdict { margin-top: 10px; text-align: justify; text-indent: 28pt; }
-    .signatures { margin-top: 50px; page-break-inside: avoid; }
+    .signatures { margin-top: 26px; page-break-inside: avoid; }
     .signatures p { font-weight: bold; margin: 0 0 54px 0; line-height: 1.3; color: #000000; }
     .signatures .g { text-align: left; width: 48%; }
     .signatures .d { text-align: right; margin-left: 52%; }
@@ -612,23 +660,35 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
 
 export const telechargerFicheDOCX = (demande, htmlRiche) => {
   if (!demande || !htmlRiche) return;
+
   const nomFichier = `Fiche_Technique_${String(demande?.nom_etab || "etablissement").replace(/[^a-zA-Z0-9_-]/g, "_")}_${new Date().toISOString().slice(0, 10)}.doc`;
+
   const blob = new Blob(["\ufeff", htmlRiche], { type: "application/msword;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
+
   a.href = url;
   a.download = nomFichier;
+
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+
   URL.revokeObjectURL(url);
 };
 
 export const imprimerFichePDF = (demande, htmlRiche) => {
   if (!demande || !htmlRiche) return;
+
   const win = window.open("", "_blank");
-  if (!win) { alert("Merci d'autoriser les pop-ups."); return; }
+
+  if (!win) {
+    alert("Merci d'autoriser les pop-ups.");
+    return;
+  }
+
   const html = htmlRiche.replace("</body>", `<script>window.onload = function() { setTimeout(function(){ window.print(); }, 700); };</script></body>`);
+
   win.document.open();
   win.document.write(html);
   win.document.close();
@@ -637,28 +697,41 @@ export const imprimerFichePDF = (demande, htmlRiche) => {
 export const attendreTuilesChargees = (conteneur, timeoutMs = 8000) =>
   new Promise((resolve) => {
     const debut = Date.now();
+
     const check = () => {
       const tuiles = Array.from(conteneur.querySelectorAll(".leaflet-tile"));
       const pretes = tuiles.length > 0 && tuiles.every((t) => t.complete && t.naturalWidth > 0);
+
       if (pretes || Date.now() - debut > timeoutMs) resolve();
       else setTimeout(check, 150);
     };
+
     check();
   });
 
 export const aplatirTransformsLeaflet = (docClone, racine) => {
   const vue = docClone.defaultView;
+
   racine.querySelectorAll("*").forEach((el) => {
     const transform = el.style?.transform;
+
     if (!transform || transform === "none") return;
+
     const m = transform.match(/translate(?:3d)?\(\s*(-?[\d.]+)px\s*,\s*(-?[\d.]+)px/);
+
     if (!m) return;
+
     const scale = transform.match(/scale\(\s*([\d.]+)/);
+
     if (scale && Math.abs(parseFloat(scale[1]) - 1) > 0.001) return;
+
     const cs = vue.getComputedStyle(el);
+
     if (cs.position === "static") return;
+
     const left = parseFloat(cs.left);
     const top = parseFloat(cs.top);
+
     el.style.left = `${(Number.isFinite(left) ? left : 0) + parseFloat(m[1])}px`;
     el.style.top = `${(Number.isFinite(top) ? top : 0) + parseFloat(m[2])}px`;
     el.style.transform = "none";
