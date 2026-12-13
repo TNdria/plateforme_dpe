@@ -80,6 +80,11 @@
 
     /* Chart Colors */
     --tdb-paper: 0 0% 100%;
+    --tdb-cell-missing: 209 72% 71%;
+    --tdb-cell-review: 60 100% 50%;
+    --tdb-cell-attention: 0 100% 50%;
+    --tdb-cell-ink: 0 0% 0%;
+    --tdb-cell-inverse: 0 0% 100%;
     --tdb-ink: 0 0% 12%;
     --tdb-grid: 0 0% 55%;
     --tdb-blue: 207 57% 46%;
@@ -1117,9 +1122,9 @@
   width: 100%;
 }
 .tdb-label:hover { text-decoration: underline; }
-.tdb-cell-missing { background: #7EB6EA !important; color: #000; }
-.tdb-cell-review { background: #FFFF00 !important; color: #000; }
-.tdb-cell-attention { background: #FF0000 !important; color: #fff; font-weight: 700; }
+.tdb-cell-missing { background: hsl(var(--tdb-cell-missing)) !important; color: hsl(var(--tdb-cell-ink)); }
+.tdb-cell-review { background: hsl(var(--tdb-cell-review)) !important; color: hsl(var(--tdb-cell-ink)); }
+.tdb-cell-attention { background: hsl(var(--tdb-cell-attention)) !important; color: hsl(var(--tdb-cell-inverse)); font-weight: 700; }
 .tdb-cell-na { background: #C8C8C8 !important; color: transparent; }
 .tdb-cell-icon { text-align: center !important; padding: 1.2mm !important; }
 .tdb-cell-icon img { height: 9mm; }

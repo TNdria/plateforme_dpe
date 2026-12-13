@@ -1,3 +1,4 @@
+import { tdbCellClass } from '@/utils/tdbCellStatus';
 import MadagascarPin from '@/components/score/MadagascarPin';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
@@ -304,9 +305,9 @@ const TDBEcole = () => {
                         return (
                           <tr key={label}>
                             <td style={s.td}>{label}</td>
-                            <td style={{ ...s.td, textAlign: 'right', ...manq(abFmt(e, f, t, rf, rt)), ...(eV > zV ? s.mena : {}) }}>{abFmt(e, f, t, rf, rt)}</td>
-                            <td style={{ ...s.td, textAlign: 'right', ...manq(abFmt(z, f, t, rf, rt)) }}>{abFmt(z, f, t, rf, rt)}</td>
-                            <td style={{ ...s.td, textAlign: 'right', ...manq(abFmt(c, f, t, rf, rt)) }}>{abFmt(c, f, t, rf, rt)}</td>
+                            <td className={tdbCellClass(abFmt(e, f, t, rf, rt), { indicator: 'abandon', section: 'resultats' })} style={{ ...s.td, textAlign: 'right', ...manq(abFmt(e, f, t, rf, rt)) }}>{abFmt(e, f, t, rf, rt)}</td>
+                            <td className={tdbCellClass(abFmt(z, f, t, rf, rt), { indicator: 'abandon', section: 'resultats' })} style={{ ...s.td, textAlign: 'right', ...manq(abFmt(z, f, t, rf, rt)) }}>{abFmt(z, f, t, rf, rt)}</td>
+                            <td className={tdbCellClass(abFmt(c, f, t, rf, rt), { indicator: 'abandon', section: 'resultats' })} style={{ ...s.td, textAlign: 'right', ...manq(abFmt(c, f, t, rf, rt)) }}>{abFmt(c, f, t, rf, rt)}</td>
                           </tr>
                         );
                       });
@@ -333,9 +334,9 @@ const TDBEcole = () => {
                         return (
                           <tr key={label}>
                             <td style={s.td}>{label}</td>
-                            <td style={{ ...s.td, textAlign: 'right', ...(eV > zV ? s.mena : {}) }}>{pct(e.ressources[`red_t${idx}`], e.ressources[`eff_t${idx}`])}</td>
-                            <td style={{ ...s.td, textAlign: 'right' }}>{pct(z.ressources[`red_t${idx}`], z.ressources[`eff_t${idx}`])}</td>
-                            <td style={{ ...s.td, textAlign: 'right' }}>{pct(c.ressources[`red_t${idx}`], c.ressources[`eff_t${idx}`])}</td>
+                            <td className={tdbCellClass(pct(e.ressources[`red_t${idx}`], e.ressources[`eff_t${idx}`]), { indicator: 'redoublement', section: 'resultats' })} style={{ ...s.td, textAlign: 'right' }}>{pct(e.ressources[`red_t${idx}`], e.ressources[`eff_t${idx}`])}</td>
+                            <td className={tdbCellClass(pct(z.ressources[`red_t${idx}`], z.ressources[`eff_t${idx}`]), { indicator: 'redoublement', section: 'resultats' })} style={{ ...s.td, textAlign: 'right' }}>{pct(z.ressources[`red_t${idx}`], z.ressources[`eff_t${idx}`])}</td>
+                            <td className={tdbCellClass(pct(c.ressources[`red_t${idx}`], c.ressources[`eff_t${idx}`]), { indicator: 'redoublement', section: 'resultats' })} style={{ ...s.td, textAlign: 'right' }}>{pct(c.ressources[`red_t${idx}`], c.ressources[`eff_t${idx}`])}</td>
                           </tr>
                         );
                       });
@@ -365,9 +366,9 @@ const TDBEcole = () => {
                           return f < g ? 'f' : 'g';
                         };
                         return (<>
-                          <tr><td style={s.td}>Garçons</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'right' }}>{ret(l, `eff_${lastT}_g`, 'eff_t1_g')}</td>)}</tr>
-                          <tr><td style={s.td}>Filles</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'right' }}>{ret(l, `eff_${lastT}_f`, 'eff_t1_f')}</td>)}</tr>
-                          <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'right' }}>{pct(l.ressources?.[`eff_${lastT}`], l.ressources?.eff_t1)}</td>)}</tr>
+                          <tr><td style={s.td}>Garçons</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(ret(l, `eff_${lastT}_g`, 'eff_t1_g'), { indicator: 'retention', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{ret(l, `eff_${lastT}_g`, 'eff_t1_g')}</td>)}</tr>
+                          <tr><td style={s.td}>Filles</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(ret(l, `eff_${lastT}_f`, 'eff_t1_f'), { indicator: 'retention', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{ret(l, `eff_${lastT}_f`, 'eff_t1_f')}</td>)}</tr>
+                          <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(pct(l.ressources?.[`eff_${lastT}`], l.ressources?.eff_t1), { indicator: 'retention', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{pct(l.ressources?.[`eff_${lastT}`], l.ressources?.eff_t1)}</td>)}</tr>
                           <tr><td style={s.td}>Disparité aux dépens des</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center', padding: 8 }}><DisparityIcon kind={depens(l)} /></td>)}</tr>
                         </>);
                       })()}
@@ -390,9 +391,9 @@ const TDBEcole = () => {
                           return f > g ? 'f' : 'g';
                         };
                         return (<>
-                          <tr><td style={s.td}>Garçons</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'right' }}>{rG(l)}</td>)}</tr>
-                          <tr><td style={s.td}>Filles</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'right' }}>{rF(l)}</td>)}</tr>
-                          <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'right' }}>{rE(l)}</td>)}</tr>
+                          <tr><td style={s.td}>Garçons</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(rG(l), { indicator: 'redoublement', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{rG(l)}</td>)}</tr>
+                          <tr><td style={s.td}>Filles</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(rF(l), { indicator: 'redoublement', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{rF(l)}</td>)}</tr>
+                          <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(rE(l), { indicator: 'redoublement', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{rE(l)}</td>)}</tr>
                           <tr><td style={s.td}>Disparité aux dépens des</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center', padding: 8 }}><DisparityIcon kind={depensRed(l)} /></td>)}</tr>
                         </>);
                       })()}
@@ -492,8 +493,8 @@ const TDBEcole = () => {
                           {[e, z, c].map((lvl, i) => {
                             const x = lvl?.[examKey] || {};
                             return [
-                              <td key={`${i}sm`} style={{ ...s.td, textAlign: 'center', ...manq(smFmt(x[smKey])) }}>{smFmt(x[smKey])}</td>,
-                              <td key={`${i}n`} style={{ ...s.td, textAlign: 'center', ...manq(noteFmt(x[noteKey], x)) }}>{noteFmt(x[noteKey], x)}</td>,
+                              <td className={tdbCellClass(smFmt(x[smKey]), { indicator: 'score', section: 'resultats' })} key={`${i}sm`} style={{ ...s.td, textAlign: 'center', ...manq(smFmt(x[smKey])) }}>{smFmt(x[smKey])}</td>,
+                              <td className={tdbCellClass(noteFmt(x[noteKey], x), { indicator: '', section: 'resultats' })} key={`${i}n`} style={{ ...s.td, textAlign: 'center', ...manq(noteFmt(x[noteKey], x)) }}>{noteFmt(x[noteKey], x)}</td>,
                             ];
                           })}
                         </tr>
@@ -507,9 +508,9 @@ const TDBEcole = () => {
                       <tr><th style={{ ...s.th, width: '34%' }}>Genre</th>{labels.map(l => <th key={l} style={{ ...s.th, width: '22%', fontSize: '9px' }}>{l}</th>)}</tr>
                     </thead>
                     <tbody>
-                      <tr><td style={s.td}>Garçons</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center' }}>{gP(l)}</td>)}</tr>
-                      <tr><td style={s.td}>Filles</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center' }}>{fP(l)}</td>)}</tr>
-                      <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center' }}>{eP(l)}</td>)}</tr>
+                      <tr><td style={s.td}>Garçons</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(gP(l), { indicator: 'admis', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'center' }}>{gP(l)}</td>)}</tr>
+                      <tr><td style={s.td}>Filles</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(fP(l), { indicator: 'admis', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'center' }}>{fP(l)}</td>)}</tr>
+                      <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(eP(l), { indicator: 'admis', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'center' }}>{eP(l)}</td>)}</tr>
                       <tr><td style={s.td}>Disparité aux dépens des</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center', padding: 8 }}><DisparityIcon kind={depensAdmis(l)} /></td>)}</tr>
                     </tbody>
                   </table>
@@ -540,7 +541,7 @@ const TDBEcole = () => {
                     ["FRAM non subventionnés", [fmt(e.personnel?.non_sub), fmt(z.personnel?.non_sub), fmt(c.personnel?.non_sub)]],
                     [selectedNiveau === 'college' ? 'Nombre de sections' : 'Classes pédagogiques', [fmt(e.sections?.nbr_section), fmt(z.sections?.nbr_section), fmt(c.sections?.nbr_section)]],
                   ].map(([label, vals]: any) => (
-                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
@@ -561,7 +562,7 @@ const TDBEcole = () => {
                     ["Existence de l'électricité / Pourcentage d'écoles avec électricité", [schoolPresence(e.ressources?.etab_elec), pct(z.ressources?.etab_elec, z.ressources?.nbr_etab), pct(c.ressources?.etab_elec, c.ressources?.nbr_etab)]],
                     ["Nombre d'enfants déscolarisés et non scolarisés", ['-', '-', '-']],
                   ]).map(([label, vals]: any) => (
-                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
@@ -592,7 +593,7 @@ const TDBEcole = () => {
                     ["Nombre d'élèves par manuel Français", [ratio(e.ressources?.nbr_eleve, e.manuels?.francais), ratio(z.ressources?.nbr_eleve, z.manuels?.francais), ratio(c.ressources?.nbr_eleve, c.manuels?.francais)]],
                     ['Caisse école par élève', [ratio(e.ressources?.caisse_ecole, e.ressources?.nbr_eleve), ratio(z.ressources?.caisse_ecole, z.ressources?.nbr_eleve), ratio(c.ressources?.caisse_ecole, c.ressources?.nbr_eleve)]],
                   ]).map(([label, vals]: any) => (
-                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                   ))}
                 </tbody>
               </table>

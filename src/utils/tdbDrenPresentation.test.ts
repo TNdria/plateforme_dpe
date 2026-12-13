@@ -27,11 +27,11 @@ describe('DREN specification statuses', () => {
   });
   it('higher repetition is attention', () => expect(drenCellStatus(35.1, 26.1, 'lower', 100)).toBe('attention'));
   it('lower abandonment than MADA is normal', () => expect(drenCellStatus(8.3, 10.6, 'lower', 100)).toBe('ok'));
-  it('lower promotion is attention', () => expect(drenCellStatus(55.7, 63.8, 'higher', 100)).toBe('attention'));
+  it('promotion at least 50 is normal regardless of MADA', () => expect(drenCellStatus(55.7, 63.8, 'higher', 100)).toBe('ok'));
   it('negative abandonment is review, not missing', () => expect(drenCellStatus(-3.2, 7.6, 'lower', 100)).toBe('review'));
   it('promotion >100 is review but TBS may exceed 100', () => {
     expect(drenCellStatus(101.2, 87.6, 'higher', 100)).toBe('review');
-    expect(drenCellStatus(156.9, 136.2, 'higher')).toBe('ok');
+    expect(drenCellStatus(156.9, 136.2, 'higher', undefined, { indicator: 'tbs' })).toBe('ok');
   });
   it('report numbers keep negative signs and the requested decimal point', () => expect(drenReportFormat(-3.2, '%')).toBe('-3.2%'));
 });

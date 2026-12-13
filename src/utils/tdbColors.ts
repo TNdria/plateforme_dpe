@@ -4,9 +4,9 @@
  * l'affichage reste aligné sur la légende du rapport.
  */
 export const TDB_STATUS_COLORS = {
-  missing: '#7EB6EA',
-  review: '#FFFF00',
-  attention: '#FF0000',
+  missing: 'hsl(var(--tdb-cell-missing))',
+  review: 'hsl(var(--tdb-cell-review))',
+  attention: 'hsl(var(--tdb-cell-attention))',
 } as const;
 
 export const TDB_LEGEND = [

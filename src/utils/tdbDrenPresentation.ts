@@ -1,15 +1,12 @@
 import { drenRead } from './tdbDrenFormulas';
 import { drenNumber } from './tdbDrenFormulas';
+import { tdbCellStatus, type TdbColorRule } from './tdbCellStatus';
 
 export type IndicatorSense = 'higher' | 'lower' | 'neutral';
 const isMissingToken = (value: unknown) => typeof value === 'string' && /^(?:n\/a|na|nd|non disponible|null|undefined|\s*)$/i.test(value.trim());
 
-export function drenCellStatus(value: unknown, national: unknown, sense?: IndicatorSense, max?: number) {
-  const v = drenNumber(value), m = drenNumber(national);
-  if (v === null) return 'missing';
-  if (v < 0 || (max !== undefined && v > max)) return 'review';
-  if (sense === 'neutral' || !sense) return 'ok';
-  return m !== null && (sense === 'higher' ? v < m : v > m) ? 'attention' : 'ok';
+export function drenCellStatus(value: unknown, national: unknown, sense?: IndicatorSense, max?: number, rule: TdbColorRule = {}) {
+  return tdbCellStatus(value, { max, indicator: sense === 'lower' ? 'abandon' : sense === 'higher' ? 'promotion' : undefined, ...rule });
 }
 export function drenReportFormat(value: unknown, unit = '', digits = 1) {
   const v = drenNumber(value);

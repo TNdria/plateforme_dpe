@@ -157,15 +157,16 @@ describe('statuts des cellules', () => {
     expect(cellStatus(null, 0)).toBe('missing');
     expect(cellStatus(0, 0)).toBe('ok');
   });
-  it('rouge si la DREN est pire que MADA selon le sens', () => {
+  it('applique les seuils fixes sans dépendre de MADA', () => {
     expect(cellStatus(35.1, 26.1, 'lower', 100)).toBe('attention');
     expect(cellStatus(8.3, 10.6, 'lower', 100)).toBe('ok');
-    expect(cellStatus(55.7, 63.8, 'higher', 100)).toBe('attention');
+    expect(cellStatus(55.7, 63.8, 'higher', 100)).toBe('ok');
+    expect(cellStatus(49.9, 30, 'higher', 100)).toBe('attention');
   });
   it('jaune pour une valeur incohérente, sans troncature', () => {
     expect(cellStatus(-3.2, 7.6, 'lower', 100)).toBe('review');
     expect(cellStatus(101.2, 87.6, 'higher', 100)).toBe('review');
-    expect(cellStatus(156.9, 136.2, 'higher')).toBe('ok');
+    expect(cellStatus(156.9, 136.2, 'higher', undefined, { indicator: 'tbs' })).toBe('ok');
   });
 });
 
@@ -220,9 +221,10 @@ describe('rapport primaire', () => {
     expect(sections.cells[0].status).toBe('missing');
     expect(sections.cells[0].value).toBeNull();
   });
-  it('colore en rouge un redoublement supérieur à MADA et garde les colonnes Privé/Ensemble', () => {
+  it('colore en rouge un redoublement supérieur à 10 % et garde les colonnes Privé/Ensemble', () => {
     expect(model.flows[0].columns).toEqual(['Niveau', 'Public', 'Privé', 'Ensemble', 'MADA']);
     const t1 = model.flows[0].rows[0];
+    expect(t1.cells[0].value).toBeGreaterThan(10);
     expect(t1.cells[0].status).toBe('attention');
     expect(t1.cells[1].status).toBe('missing');
   });
@@ -492,6 +494,18 @@ describe('rapport collège', () => {
   });
 });
 
+describe('coloration des ressources DREN à chaque cycle', () => {
+  for (const level of ['primaire', 'presco', 'college', 'lycee'] as const) {
+    it(`ne colore aucune ressource en rouge au niveau ${level}`, () => {
+      const model = buildDrenReport(level === 'primaire' ? primaryRaw : { ...collegeRaw, niveau: level, grades: level === 'lycee' ? 3 : 4 }, level);
+      const cells = [model.human, model.other, model.finance, model.manuals]
+        .flatMap(table => table?.rows.flatMap(row => row.cells) ?? []);
+      expect(cells.length).toBeGreaterThan(0);
+      expect(cells.some(cell => cell.status === 'attention')).toBe(false);
+    });
+  }
+});
+
 describe('diagnostic d’efficience', () => {
   it('reprend le texte de la case moyenne/moyenne', () => {
     expect(efficienceDiagnosis(40, 50)[0]).toContain('se situe dans la moyenne');
@@ -510,7 +524,9 @@ describe('rapport lycée', () => {
     expect(model.flows[0].title).toBe('Taux de Promotion (%)');
     expect(model.flows[1].title).toBe('Pourcentage de redoublants (en %)');
     const abandon = model.flows[2].rows[0];
-    expect(abandon.cells[0].status === 'review' || abandon.cells[0].status === 'ok' || abandon.cells[0].status === 'missing').toBe(true);
+    expect(abandon.cells[0].value).toBeGreaterThan(10);
+    expect(abandon.cells[0].value).toBeLessThanOrEqual(100);
+    expect(abandon.cells[0].status).toBe('attention');
   });
   it('propose six séries BACC', () => {
     expect(model.exams).toHaveLength(6);

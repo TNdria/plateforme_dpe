@@ -7,7 +7,7 @@
  * attendus, avec leur statut de cellule :
  *   - `missing`   : donnée non disponible (affichée « — » sur fond bleu) ;
  *   - `review`    : valeur incohérente (négative ou hors bornes), fond jaune ;
- *   - `attention` : DREN moins bonne que MADA selon le `sens`, fond rouge ;
+ *   - `attention` : résultat insuffisant selon le seuil de l’indicateur, fond rouge ;
  *   - `na`        : cellule non applicable, fond gris.
  *
  * Les calculs restent dans `tdbDrenFormulas`, `tdbDrenNiveaux` et
@@ -34,6 +34,7 @@ import {
   DREN_MANUELS,
 } from './tdbDrenFormulas';
 import { drenReportRead } from './tdbDrenPresentation';
+import { tdbCellStatus, type TdbColorRule } from './tdbCellStatus';
 import {
   cycleRate,
   disparite,
@@ -221,13 +222,9 @@ export function cellStatus(
   national: number | null,
   sense?: IndicatorSense,
   max?: number,
+  rule: TdbColorRule = {},
 ): CellStatus {
-  if (value === null || !Number.isFinite(value)) return 'missing';
-  if (value < 0 || (max !== undefined && value > max)) return 'review';
-  if (national !== null && sense) {
-    return sense === 'higher' ? (value < national ? 'attention' : 'ok') : value > national ? 'attention' : 'ok';
-  }
-  return 'ok';
+  return tdbCellStatus(value, { max, indicator: sense === 'lower' ? 'abandon' : sense === 'higher' ? 'promotion' : undefined, ...rule });
 }
 
 function makeMeta(
@@ -621,7 +618,7 @@ function toCell(
     return { value, status: 'ok', display: '', icon: options.icon, span: options.span, meta };
   }
   if (options.na) return { value: null, status: 'na', display: '', span: options.span, meta };
-  const status = options.status ?? cellStatus(value, national, meta.sense, meta.max);
+  const status = cellStatus(value, national, meta.sense, meta.max, { indicator: meta.code, section: meta.section });
   const display =
     options.display ??
     (status === 'na' ? '' : formatDrenValue(value, meta.unit, meta.digits));

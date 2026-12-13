@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
-import { dashboardApi, tdbApi, Dren } from '@/services/api';
+import { tdbApi, Dren } from '@/services/api';
 import { PDFViewer } from '@/components/pdf/PDFViewer';
 import { TDBShell } from '@/components/tdb/TDBShell';
 import { TDBImportDialog } from '@/components/tdb/TDBImportDialog';
@@ -47,12 +47,12 @@ const TDBDren = () => {
   const sectionRefs = useRef<(HTMLDivElement | null)[]>([null, null, null, null]);
 
   useEffect(() => {
-    dashboardApi.getDrens().then(setDrens).catch(() => toast.error('Erreur DRENs'));
+    tdbApi.getDrens().then(setDrens).catch(() => toast.error('Erreur DRENs'));
   }, []);
 
   useEffect(() => {
     const niveauAnnee = niveau === 'presco' ? 'primaire' : niveau;
-    dashboardApi.getAvailableYears({ code_dren: Number(selectedDren), niveau: niveauAnnee }).then((data) => {
+    tdbApi.getAvailableYears({ code_dren: Number(selectedDren), niveau: niveauAnnee }).then((data) => {
       const years = data.map((d: any) => Number(d.annee)).filter((y: number) => !isNaN(y));
       setAvailableYears(years);
       if (years.length > 0) setSelectedAnnee(String(years[0]));

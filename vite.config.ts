@@ -25,6 +25,7 @@ function apiDevPlugin(env: Record<string, string>): Plugin {
   const endpoints: Record<string, string> = {
     "/api/donnees": "/api/donnees.ts",
     "/api/diagnostic": "/api/diagnostic.ts",
+    "/api/tdb": "/api/tdb.ts",
   };
 
   return {

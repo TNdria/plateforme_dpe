@@ -106,6 +106,26 @@ export async function fetchDBBatch<T = Record<string, any[]>>(
   }
 }
 
+// TDB DREN : lecture directe de la base du ministère via `/api/tdb`, sans
+// passer par la fonction Supabase `db-query` (voir `api/tdb.ts`).
+async function fetchTdbEndpoint<T>(
+  action: string,
+  params: Record<string, string | number | undefined> = {},
+): Promise<T> {
+  const query = new URLSearchParams({ action });
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined) query.append(key, String(value));
+  });
+
+  const response = await fetch(`/api/tdb?${query.toString()}`);
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(`TDB API Error ${response.status}:`, errorText);
+    throw new Error(`API Error: ${response.status} - ${response.statusText}`);
+  }
+  return response.json();
+}
+
 // Helper for POST requests to edge function
 async function fetchDBPost<T>(action: string, body: Record<string, any>): Promise<T> {
   const supabaseUrl = getSupabaseUrl();
@@ -573,7 +593,9 @@ export const dashboardApi = {
 export const tdbApi = {
   getEfficiencePopulation: async (scope: 'ecole' | 'zap' | 'cisco' | 'dren', filters: { code_dren?: number; code_cisco?: number; code_zap?: number }, annee: number) => {
     const action = { ecole: 'getTdbEcole', zap: 'getTdbZap', cisco: 'getTdbCisco', dren: 'getTdbDren' }[scope];
-    const response = await fetchDB<{ data?: any[] }>(action, filters);
+    const response = scope === 'dren'
+      ? await fetchTdbEndpoint<{ data?: any[] }>('getTdbDren', { code_dren: filters.code_dren ?? 0 })
+      : await fetchDB<{ data?: any[] }>(action, filters);
     const codeKey = { ecole: 'CODE_ETAB', zap: 'CODE_ZAP', cisco: 'CODE_CISCO', dren: 'CODE_DREN' }[scope];
     const rows = (Array.isArray(response.data) ? response.data : []).map(row => ({ ...row, ...(row.data || {}) }))
       .filter(row => {
@@ -601,9 +623,12 @@ export const tdbApi = {
   getTdbCiscoData: (codeCisco: number, codeDren: number, annee: number = DEFAULT_SCHOOL_YEAR) =>
     fetchDB<any>('getTdbCiscoData', { code_cisco: codeCisco, code_dren: codeDren, annee }),
   getTdbDrenData: (codeDren: number, annee: number = DEFAULT_SCHOOL_YEAR) =>
-    fetchDB<any>('getTdbDrenData', { code_dren: codeDren, annee }),
+    fetchTdbEndpoint<any>('getTdbDrenData', { code_dren: codeDren, annee }),
   getTdbDrenNiveau: (codeDren: number, annee: number, niveau: 'presco' | 'college' | 'lycee') =>
-    fetchDB<any>('getTdbDrenNiveau', { code_dren: codeDren, annee, niveau }),
+    fetchTdbEndpoint<any>('getTdbDrenNiveau', { code_dren: codeDren, annee, niveau }),
+  getDrens: () => fetchTdbEndpoint<Dren[]>('getDrens'),
+  getAvailableYears: (filters: { code_dren?: number; niveau?: 'primaire' | 'college' | 'lycee' } = {}) =>
+    fetchTdbEndpoint<Array<{ annee: number }>>('getAvailableYears', filters),
  getEcolesByZap: (codeZap: number, annee: number = DEFAULT_SCHOOL_YEAR, niveau: 'primaire' | 'college' | 'lycee' = 'primaire') =>
    fetchDB<Array<{ CODE_ETAB: number; NOM_ETAB: string; SECTEUR: number }>>('getEcolesByZap', { code_zap: codeZap, annee, niveau }),
   getTdbEcoleData: (codeEtab: number, codeZap: number, codeCisco: number, codeDren: number, annee: number = DEFAULT_SCHOOL_YEAR, niveau: 'primaire' | 'college' | 'lycee' = 'primaire') =>

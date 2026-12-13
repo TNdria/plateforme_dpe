@@ -1,5 +1,9 @@
 # Roadmap
 
+## Coloration TDB — 11 décembre 2026
+- [x] Uniformiser les seuils des cellules DREN, CISCO, ZAP et Établissement sans modifier les calculs ; interdire le rouge dans Ressources.
+- [x] Tester les bornes : 102 tests réussis ; rapports réels vérifiés dans le navigateur aux quatre niveaux, sans erreur JavaScript (171 cellules CISCO, 165 ZAP, 165 Établissement et 345 DREN).
+
 ## Privilèges d’export Données et Besoins — 9 décembre 2026
 - [x] Appliquer la hiérarchie National/DREN/CISCO/ZAP/École aux exports Excel et CSV des deux modules, sur le périmètre chargé ; export national réservé aux administrateurs.
 - [x] Couvrir aussi l’export direct des tableaux ; 19 tests réussis, compilation verte, fausses sessions refusées par le service déployé et boutons invités vérifiés dans les deux pages.

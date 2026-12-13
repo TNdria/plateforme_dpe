@@ -12,6 +12,20 @@ export const printTdb = (contentElement: HTMLElement, title: string) => {
   // Clone the content
   const content = contentElement.cloneNode(true) as HTMLElement;
 
+  // The print document has no app stylesheet: freeze only conditional cell
+  // colors, resolving semantic tokens from the displayed report.
+  const selector = '.tdb-cell-missing, .tdb-cell-review, .tdb-cell-attention';
+  const displayedCells = contentElement.querySelectorAll<HTMLElement>(selector);
+  const printedCells = content.querySelectorAll<HTMLElement>(selector);
+  displayedCells.forEach((cell, index) => {
+    const printed = printedCells[index];
+    if (!printed) return;
+    const appearance = window.getComputedStyle(cell);
+    printed.style.backgroundColor = appearance.backgroundColor;
+    printed.style.color = appearance.color;
+    printed.style.fontWeight = appearance.fontWeight;
+  });
+
   // Convert any SVG-based recharts to static images by capturing them
   // For charts, we'll keep them as-is since they render as SVG (vector, selectable)
 

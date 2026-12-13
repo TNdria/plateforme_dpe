@@ -1,5 +1,7 @@
  # Architecture rules
 
+- Centralize presentation-only TDB cell status in `src/utils/tdbCellStatus.ts` with explicit indicator and section metadata; share it across DREN, CISCO, ZAP and school so colors cannot diverge or change calculations.
+
 - Normalize school-level context presence in `src/utils/tdbEcoleContext.ts`, retaining missing values; aggregate comparison columns remain percentages.
 
 - Keep the primary DREN manuals seven-column layout in the renderer; source each subject/class-group cell from its matching API aggregate and never spread a whole-cycle total across class groups.
