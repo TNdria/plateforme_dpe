@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
-import { passwordMatchesSession, verifyTdbSession } from './tdbDownloadAuth.ts';
-import { canManageDashboardYears, validDashboardYears } from './dashboardSettingsRules.ts';
+import { passwordMatchesSession, verifyTdbSession } from './tdbDownloadAuth.js';
+import { canManageDashboardYears, validDashboardYears } from './dashboardSettingsRules.js';
 
 export async function saveDashboardYears(req: Request, client: any): Promise<Response> {
   const respond = (status: number, data: unknown) => new Response(JSON.stringify(data), {

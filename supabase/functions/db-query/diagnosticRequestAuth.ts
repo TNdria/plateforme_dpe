@@ -5,8 +5,8 @@
 // compte en base à chaque demande (droits faisant foi, comme pour les
 // téléchargements TDB) avant d'appliquer les règles de `diagnosticAccess.ts`.
 
-import { passwordMatchesSession, verifyTdbSession } from './tdbDownloadAuth.ts';
-import { resolveDiagnosticScope, type DiagnosticLevel } from './diagnosticAccess.ts';
+import { passwordMatchesSession, verifyTdbSession } from './tdbDownloadAuth.js';
+import { resolveDiagnosticScope, type DiagnosticLevel } from './diagnosticAccess.js';
 
 export type DiagnosticAuthBody = {
   sessionToken?: unknown;

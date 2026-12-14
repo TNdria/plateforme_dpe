@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { verifyTdbSession } from "../db-query/tdbDownloadAuth.ts";
-import { resolveDiagnosticScope } from "../db-query/diagnosticAccess.ts";
+import { verifyTdbSession } from "../db-query/tdbDownloadAuth.js";
+import { resolveDiagnosticScope } from "../db-query/diagnosticAccess.js";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",

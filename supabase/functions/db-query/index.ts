@@ -3,27 +3,27 @@
 // Structural columns (SECTEUR, CODE_ZAP, CODE_DREN) are integer - no cast needed
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { Client } from "https://deno.land/x/postgres@v0.17.0/mod.ts";
-import { executeDiagnosticDataset } from "./diagnostic.ts";
-import { saveDashboardYears } from './dashboardSettings.ts';
+import { executeDiagnosticDataset } from "./diagnostic.js";
+import { saveDashboardYears } from './dashboardSettings.js';
 import {
   MIN_DONNEES_ANNEE,
   buildDonneesRecentSql,
   type DataRecentLevel,
-} from "../_shared/donneesRecent.ts";
-import type { NiveauDren } from "./tdbDrenNiveau.ts";
-import { ensureRefTables, CE_SRC, popSource, importReference } from "./refImport.ts";
-import { repairReferenceBatch } from "./refBatch.ts";
-import { canDownloadTdb, issueTdbSession, verifyTdbSession, passwordMatchesSession } from './tdbDownloadAuth.ts';
-import { authorizeDiagnosticRequest } from './diagnosticRequestAuth.ts';
+} from "../_shared/donneesRecent.js";
+import type { NiveauDren } from "./tdbDrenNiveau.js";
+import { ensureRefTables, CE_SRC, popSource, importReference } from "./refImport.js";
+import { repairReferenceBatch } from "./refBatch.js";
+import { canDownloadTdb, issueTdbSession, verifyTdbSession, passwordMatchesSession } from './tdbDownloadAuth.js';
+import { authorizeDiagnosticRequest } from './diagnosticRequestAuth.js';
 import {
   importTdbRows, latestTdbRow, ensureTdbTables, isTdbTable, updateTdbRow, insertTdbRow, listTdbRows,
   type TdbTable,
-} from "./tdbStore.ts";
+} from "./tdbStore.js";
 import {
   ACCES_ESH_COLS, si, resolveExamenYear, normalizeImportedCepe, completeCepe,
   mergeImportedTdbSnapshot, mergeCepeWithCounts, aggregateCandidatesCepe,
   aggregateCandidatesBepc, loadTdbDrenData, loadTdbDrenNiveau,
-} from './tdbDrenData.ts';
+} from './tdbDrenData.js';
 
 const VERSION = "v70-20261209-scoped-data-exports";
 

@@ -1,4 +1,4 @@
-import { administrativeCode, type TdbDownloadTarget, type TdbTerritory, type TdbLevel } from './tdbDownloadAuth.ts';
+import { administrativeCode, type TdbDownloadTarget, type TdbTerritory, type TdbLevel } from './tdbDownloadAuth.js';
 
 interface TerritoryClient {
   queryObject: (query: string, args: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;

@@ -31,6 +31,11 @@ import {
 } from "../supabase/functions/db-query/tdbDrenData.js";
 import type { NiveauDren } from "../supabase/functions/db-query/tdbDrenNiveau.js";
 
+// Les rapports DREN agrègent plusieurs tables fpe_* : une requête peut
+// dépasser la minute. Sans cette limite explicite, Vercel coupe l'appel à la
+// durée par défaut (10 s) et renvoie une erreur 500 sans corps JSON.
+export const maxDuration = 300;
+
 const { Pool, types } = pg;
 
 // int8/bigint et numeric : mêmes types côté client que la fonction Supabase.
@@ -90,7 +95,13 @@ function getConnectionConfig(): pg.PoolConfig {
 }
 
 function getPool(): pg.Pool {
-  if (!pool) pool = new Pool(getConnectionConfig());
+  if (!pool) {
+    pool = new Pool(getConnectionConfig());
+    // Un client inactif qui perd la connexion émet `error` sur le pool. Sans
+    // écouteur, Node lève une exception non capturée et la fonction serveur
+    // s'arrête (FUNCTION_INVOCATION_FAILED) au lieu de renvoyer une erreur JSON.
+    pool.on("error", (error) => console.error("[api/tdb] pool", error.message));
+  }
   return pool;
 }
 

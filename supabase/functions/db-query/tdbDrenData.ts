@@ -8,9 +8,9 @@
  * permet de l'exécuter avec le client Deno comme avec `pg` côté Vercel.
  */
 
-import { ensureTdbTables, type TdbTable } from './tdbStore.ts';
-import { CE_SRC, popSource } from './refImport.ts';
-import { executeTdbDrenNiveau, type NiveauDren } from './tdbDrenNiveau.ts';
+import { ensureTdbTables, type TdbTable } from './tdbStore.js';
+import { CE_SRC, popSource } from './refImport.js';
+import { executeTdbDrenNiveau, type NiveauDren } from './tdbDrenNiveau.js';
 
 /** Version exposée par les réponses TDB DREN (alignée sur `db-query`). */
 export const TDB_VERSION = "v70-20261209-scoped-data-exports";

@@ -4,7 +4,7 @@
 import {
   diagnosticPopulations, diagnosticPopulationQuery, diagnosticPopCoverageQuery, diagnosticPopulationSource,
   type PopulationYear,
-} from "./diagnosticPopulation.ts";
+} from "./diagnosticPopulation.js";
 
 // Cast tolérant : certaines colonnes du serveur DPE contiennent du texte
 // ('b', 'NA', '-', ...). On nettoie avant le cast pour ne jamais faire échouer

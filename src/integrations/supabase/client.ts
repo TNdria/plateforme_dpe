@@ -13,6 +13,12 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
   auth: {
     storage: brokeredPreviewStorage(),
     persistSession: true,
-    autoRefreshToken: true,
+    // L'application ne se connecte pas via Supabase Auth (l'identité vient du
+    // backend Django) : aucun jeton n'a besoin d'être rafraîchi. Laisser le
+    // rafraîchissement automatique actif faisait tourner une tâche de fond qui
+    // tentait le verrou exclusif `navigator.locks` sans attendre, puis rejetait
+    // une promesse non capturée (« Acquiring an exclusive Navigator LockManager
+    // lock ... immediately failed ») dans la console à chaque retour d'onglet.
+    autoRefreshToken: false,
   }
 });

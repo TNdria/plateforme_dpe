@@ -2,7 +2,7 @@
 // Renvoie des sommes brutes par secteur (0 = public, 1 = privé) pour la DREN et MADA ;
 // les indicateurs sont calculés côté client (src/utils/tdbDrenNiveaux.ts).
 
-import { popSource } from "./refImport.ts";
+import { popSource } from "./refImport.js";
 
 const n = (col: string) =>
   `(CASE WHEN btrim(regexp_replace(COALESCE(${col}::text,''), '[^0-9.\\-]', '', 'g')) ~ '^-?[0-9]+(\\.[0-9]+)?$'

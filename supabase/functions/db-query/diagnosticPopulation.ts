@@ -4,7 +4,7 @@
 // deux modules afficheraient deux TBS différents pour la même année. La table
 // historique `population_2025` reste le repli pour ne jamais supprimer un taux
 // qui était calculé auparavant.
-import { popCiscoSource } from "./refImport.ts";
+import { popCiscoSource } from "./refImport.js";
 
 export type DiagnosticPopScope = { codeDren: number; codeCisco: number };
 export type PopulationSource = { from: string; label: string };
