@@ -368,6 +368,21 @@ const MAPBOX_TOKEN =
   "pk.eyJ1IjoidG9reSIsImEiOiJjbTE4djVndXIxNmQwMmxzam1nY3JzcWU0In0.KtMOpNhicsXZkbmcFtVd8w";
 const BING_KEY = "AuhiCJHlGzhg93IqUH_oCpl_-ZUrIE6SPftlyGYUvr9Amx5nzA-WqGcPquyFZl4L";
 
+// Palette propre au module SIG : secteur = famille, niveau = nuance.
+const SIG_ETABLISSEMENT_COLORS: Record<string, { public: string; private: string }> = {
+  n1: { public: "#174A8B", private: "#A94F00" }, // Primaire
+  n2: { public: "#3478C8", private: "#D97706" }, // Collège
+  n3: { public: "#78A9E0", private: "#F5B66A" }, // Lycée
+};
+
+const getSigEtablissementColor = (niveauKey: string, secteur: number): string => {
+  const colors = SIG_ETABLISSEMENT_COLORS[niveauKey];
+  if (colors) return secteur === 0 ? colors.public : colors.private;
+  return secteur === 0 ? SECTOR_COLORS.public : SECTOR_COLORS.private;
+};
+
+
+
 const NIVEAU_CONFIG: Record<
   string,
   { label: string; aireColor: string; rayon: number }
@@ -393,6 +408,28 @@ const VILLAGE_CONFIG = {
 // incohérences (auparavant la valeur 16 était dupliquée à 3 endroits et le
 // menu contextuel testait à tort la valeur 15).
 const MOVE_MIN_ZOOM = 16;
+
+// Redimensionne le dessin du marqueur sans modifier la position du nom.
+const applySigMarkerZoom = (container: HTMLElement | null, zoom: number, showNames: boolean) => {
+  if (!container) return;
+
+  const targetIconSize = Math.max(18, Math.min(30, 18 + ((zoom - 5) / 13) * 12));
+
+  container.querySelectorAll<HTMLElement>(".marker-glyph").forEach((glyph) => {
+    const baseSize = Number(glyph.dataset.baseSize) || 20;
+    const scale = targetIconSize / baseSize;
+    glyph.style.display = "inline-block";
+    glyph.style.transform = `scale(${scale})`;
+    glyph.style.transformOrigin = "top left";
+  });
+
+  const fontSize = showNames
+    ? `${Math.max(8, Math.min(13, 8 + ((zoom - 5) / 13) * 5))}px`
+    : "0px";
+
+  container.querySelectorAll<HTMLElement>(".label-etab, .label-village")
+    .forEach((label) => { label.style.fontSize = fontSize; });
+};
 
 // ====================== COMPOSANT PRINCIPAL ======================
 const SIG = () => {
@@ -440,6 +477,9 @@ const SIG = () => {
   const measureDistanceEnabledRef = useRef(false);
   const measureMarkerClickRef = useRef<(point: { latLng: L.LatLng; name: string }) => void>(() => {});
   const [showRecap, setShowRecap] = useState(true);
+  const [hasAppliedFilter, setHasAppliedFilter] = useState(false);
+  const hasAppliedFilterRef = useRef(hasAppliedFilter);
+  hasAppliedFilterRef.current = hasAppliedFilter;
   const markersRef = useRef<any[]>([]);
   const tempMarkersRef = useRef<any[]>([]);
   const [showDownloadModal, setShowDownloadModal] = useState(false);
@@ -505,790 +545,874 @@ const SIG = () => {
   // true si le serveur répond que le compte n'a aucun profil SIG.
   const [accessDenied, setAccessDenied] = useState(false);
   const sigRole = sigConfig.role;
-  const [activeHeaderAction, setActiveHeaderAction] = useState<SigHeaderAction | null>(null);
-  // Ref synchronisée pour éviter les closures obsolètes des callbacks Leaflet.
-  const activeHeaderActionRef = useRef<SigHeaderAction | null>(null);
-  activeHeaderActionRef.current = activeHeaderAction;
-  const sigActionLocked = activeHeaderAction !== null;
-  const [actionStartedAt, setActionStartedAt] = useState<number | null>(null);
-  const [actionElapsedSeconds, setActionElapsedSeconds] = useState(0);
-  const [actionRecap, setActionRecap] = useState<{
-    action: SigHeaderAction;
-    username: string;
-    startedAt: number;
-    durationSeconds: number;
-  } | null>(null);
-  const actionRecapTimerRef = useRef<number | null>(null);
+  const userDren = Number(user?.dren ?? 0);
+  const userCisco = Number(user?.cisco ?? 0);
 
-  // Ref lue par les handlers Leaflet (attachés une seule fois aux marqueurs) :
-  // évite une closure obsolète sur les droits de l'utilisateur.
-  const permsRef = useRef({ canMove: false });
-  // Le droit serveur et l'action active sont contrôlés séparément.
-  permsRef.current.canMove = sigConfig.modules.deplacement;
-  const [showDeplacementsModal, setShowDeplacementsModal] = useState(false);
-  const [verifyMode, setVerifyMode] = useState(false);
-  const [verifyItem, setVerifyItem] = useState<any>(null);
-  const [deplacements, setDeplacements] = useState<any[]>([]);
-  const [selectedSchool, setSelectedSchool] = useState<any | null>(null);
-  const [niveau, setNiveau] = useState<number>(0);
-  const [tablesBancs, setTablesBancs] = useState<any[]>([]);
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    lat: number;
-    lng: number;
-  } | null>(null);
-  const [showGeoEtab, setShowGeoEtab] = useState(false);
-  const [showGeoVillage, setShowGeoVillage] = useState(false);
-  const [pointageType, setPointageType] = useState<"ETABLISSEMENT" | "VILLAGE" | null>(null);
-  const [showPointageTypeDialog, setShowPointageTypeDialog] = useState(false);
-  const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number }>({
-    lat: 0,
-    lng: 0,
-  });
-  const [etabNonPointe, setEtabNonPointe] = useState<any[]>([]);
-  const [geoVerificationOpen, setGeoVerificationOpen] = useState(false);
-  const [geoVerificationCache, setGeoVerificationCache] = useState<Record<string, GeoVerificationEntry>>({});
-  const geoVerificationCacheRef = useRef<Record<string, GeoVerificationEntry>>({});
-  const [geoVerificationContext, setGeoVerificationContext] = useState<{
-    key: string;
-    dren: number;
-    cisco: number;
-  } | null>(null);
-  const [selectedEtabGeo, setSelectedEtabGeo] = useState<any | null>(null);
-  const [showEtabNonPointeModal, setShowEtabNonPointeModal] = useState(false);
-  const [etabNonPointeSearch, setEtabNonPointeSearch] = useState("");
-  const [modalDrenFilter, setModalDrenFilter] = useState("");
-  const [modalCiscoFilter, setModalCiscoFilter] = useState("");
-  const [modalSecteurFilter, setModalSecteurFilter] = useState("all");
-  const [modalZapFilter, setModalZapFilter] = useState("");
-  const [filterEtabName, setFilterEtabName] = useState("");
-  const [villageForm, setVillageForm] = useState({
-    name: "",
-    airtel: false,
-    orange: false,
-    telma: false,
-    elec: false,
-    eau: false,
-  });
-  const [stats, setStats] = useState({
-    etablissements: 0,
-    total: 0,
-    public: {
-      total: 0,
-      prescolaire: 0,
-      primaire: 0,
-      college: 0,
-      lycee: 0,
-    },
-    private: {
-      total: 0,
-      prescolaire: 0,
-      primaire: 0,
-      college: 0,
-      lycee: 0,
-    },
-    villages: 0,
-  });
-  const geoVerificationEntry = geoVerificationContext
-    ? geoVerificationCache[geoVerificationContext.key]
-    : undefined;
-
-  // Garde la ref `sigMoveEnabledRef` synchronisée avec l'état React à chaque
-  // changement, pour que les handlers `dragend` (attachés une seule fois par
-  // marqueur) lisent toujours la valeur courante.
-  useEffect(() => {
-    sigMoveEnabledRef.current = sigMoveEnabled;
-  }, [sigMoveEnabled]);
-
-  useEffect(() => {
-    showMarkerNamesRef.current = showMarkerNames;
-    const fontSize = showMarkerNames ? "11px" : "0px";
-    mapRef.current?.getContainer().querySelectorAll<HTMLElement>(".label-etab, .label-village")
-      .forEach((label) => { label.style.fontSize = fontSize; });
-  }, [showMarkerNames]);
-
-  useEffect(() => {
-    measureDistanceEnabledRef.current = measureDistanceEnabled;
-    distanceFirstMarkerRef.current = null;
-    if (!measureDistanceEnabled) distanceLayerRef.current.clearLayers();
-  }, [measureDistanceEnabled]);
-
-  measureMarkerClickRef.current = ({ latLng, name }) => {
-    if (!measureDistanceEnabledRef.current) return;
-    const first = distanceFirstMarkerRef.current;
-    if (!first) {
-      distanceFirstMarkerRef.current = { latLng, name };
-      toast.info(`Point de départ : ${name}. Cliquez sur le deuxième marqueur.`);
-      return;
-    }
-
-    const end = { latLng, name };
-    const distanceKm = turf.distance(
-      turf.point([first.latLng.lng, first.latLng.lat]),
-      turf.point([end.latLng.lng, end.latLng.lat]),
-      { units: "kilometers" },
+  const canExport =
+    isAuthenticated &&
+    (
+      sigRole === "ADMIN" ||
+      (
+        sigRole === "DREN" &&
+        userDren > 0 &&
+        selectedDren === userDren
+      ) ||
+      (
+        sigRole === "CISCO" &&
+        userDren > 0 &&
+        userCisco > 0 &&
+        selectedDren === userDren &&
+        selectedCisco === userCisco
+      )
     );
-    const distanceText = distanceKm < 1
-      ? `${Math.round(distanceKm * 1000)} m`
-      : `${distanceKm.toFixed(2)} km`;
-    const line = L.polyline([first.latLng, end.latLng], {
-      color: "#e11d48", weight: 3, dashArray: "7 6",
+    const canExportRef = useRef(canExport);
+    canExportRef.current = canExport;
+    const downloadControlRef = useRef<L.Control | null>(null);
+
+    useEffect(() => {
+      const control = downloadControlRef.current;
+      const map = mapRef.current;
+
+      if (!control || !map) return;
+
+      if (canExport) {
+        control.addTo(map);
+      } else {
+        control.remove();
+        setShowDownloadModal(false);
+      }
+    }, [canExport]);
+
+    // Le contrôle Leaflet reste visible si l’utilisateur peut exporter,
+    // mais son état suit l’application effective des filtres.
+    useEffect(() => {
+      const container = downloadControlRef.current?.getContainer();
+      const button = container?.querySelector("a");
+      if (!button) return;
+
+      const disabled = !canExport || !hasAppliedFilter;
+      button.setAttribute("aria-disabled", String(disabled));
+      button.style.opacity = disabled ? "0.45" : "1";
+      button.style.cursor = disabled ? "not-allowed" : "pointer";
+      button.style.pointerEvents = disabled ? "none" : "auto";
+      button.title = disabled
+        ? "Appliquez un filtre pour activer le téléchargement"
+        : "Télécharger les coordonnées des marqueurs actifs";
+    }, [canExport, hasAppliedFilter]);
+    const [activeHeaderAction, setActiveHeaderAction] = useState<SigHeaderAction | null>(null);
+    // Ref synchronisée pour éviter les closures obsolètes des callbacks Leaflet.
+    const activeHeaderActionRef = useRef<SigHeaderAction | null>(null);
+    activeHeaderActionRef.current = activeHeaderAction;
+    const sigActionLocked = activeHeaderAction !== null;
+    const [actionStartedAt, setActionStartedAt] = useState<number | null>(null);
+    const [actionElapsedSeconds, setActionElapsedSeconds] = useState(0);
+    const [actionRecap, setActionRecap] = useState<{
+      action: SigHeaderAction;
+      username: string;
+      startedAt: number;
+      durationSeconds: number;
+    } | null>(null);
+    const actionRecapTimerRef = useRef<number | null>(null);
+
+    // Ref lue par les handlers Leaflet (attachés une seule fois aux marqueurs) :
+    // évite une closure obsolète sur les droits de l'utilisateur.
+    const permsRef = useRef({ canMove: false });
+    // Le droit serveur et l'action active sont contrôlés séparément.
+    permsRef.current.canMove = sigConfig.modules.deplacement;
+    const [showDeplacementsModal, setShowDeplacementsModal] = useState(false);
+    const [verifyMode, setVerifyMode] = useState(false);
+    const [verifyItem, setVerifyItem] = useState<any>(null);
+    const [deplacements, setDeplacements] = useState<any[]>([]);
+    const [selectedSchool, setSelectedSchool] = useState<any | null>(null);
+    const [niveau, setNiveau] = useState<number>(0);
+    const [tablesBancs, setTablesBancs] = useState<any[]>([]);
+    const [contextMenu, setContextMenu] = useState<{
+      x: number;
+      y: number;
+      lat: number;
+      lng: number;
+    } | null>(null);
+    const [showGeoEtab, setShowGeoEtab] = useState(false);
+    const [showGeoVillage, setShowGeoVillage] = useState(false);
+    const [pointageType, setPointageType] = useState<"ETABLISSEMENT" | "VILLAGE" | null>(null);
+    const [showPointageTypeDialog, setShowPointageTypeDialog] = useState(false);
+    const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number }>({
+      lat: 0,
+      lng: 0,
     });
-    distanceLayerRef.current.addLayer(line);
-    const label = document.createElement("div");
-    label.textContent = `${first.name} ↔ ${end.name} : ${distanceText}`;
-    distanceLayerRef.current.addLayer(
-      L.tooltip({ permanent: true, direction: "top", className: "sig-distance-label" })
-        .setLatLng(line.getCenter())
-        .setContent(label),
-    );
-    distanceFirstMarkerRef.current = null;
-    toast.success(`Distance : ${distanceText}`);
-  };
+    const [etabNonPointe, setEtabNonPointe] = useState<any[]>([]);
+    const [geoVerificationOpen, setGeoVerificationOpen] = useState(false);
+    const [geoVerificationCache, setGeoVerificationCache] = useState<Record<string, GeoVerificationEntry>>({});
+    const geoVerificationCacheRef = useRef<Record<string, GeoVerificationEntry>>({});
+    const [geoVerificationContext, setGeoVerificationContext] = useState<{
+      key: string;
+      dren: number;
+      cisco: number;
+    } | null>(null);
+    const [selectedEtabGeo, setSelectedEtabGeo] = useState<any | null>(null);
+    const [showEtabNonPointeModal, setShowEtabNonPointeModal] = useState(false);
+    const [etabNonPointeSearch, setEtabNonPointeSearch] = useState("");
+    const [modalDrenFilter, setModalDrenFilter] = useState("");
+    const [modalCiscoFilter, setModalCiscoFilter] = useState("");
+    const [modalSecteurFilter, setModalSecteurFilter] = useState("all");
+    const [modalZapFilter, setModalZapFilter] = useState("");
+    const [filterEtabName, setFilterEtabName] = useState("");
+    const [villageForm, setVillageForm] = useState({
+      name: "",
+      airtel: false,
+      orange: false,
+      telma: false,
+      elec: false,
+      eau: false,
+    });
+    const [stats, setStats] = useState({
+      etablissements: 0,
+      total: 0,
+      public: {
+        total: 0,
+        prescolaire: 0,
+        primaire: 0,
+        college: 0,
+        lycee: 0,
+      },
+      private: {
+        total: 0,
+        prescolaire: 0,
+        primaire: 0,
+        college: 0,
+        lycee: 0,
+      },
+      villages: 0,
+    });
+    const geoVerificationEntry = geoVerificationContext
+      ? geoVerificationCache[geoVerificationContext.key]
+      : undefined;
 
-  // ====================== ACTIONS D'EN-TÊTE SIG ======================
+    // Garde la ref `sigMoveEnabledRef` synchronisée avec l'état React à chaque
+    // changement, pour que les handlers `dragend` (attachés une seule fois par
+    // marqueur) lisent toujours la valeur courante.
+    useEffect(() => {
+      sigMoveEnabledRef.current = sigMoveEnabled;
+    }, [sigMoveEnabled]);
 
-  const canStartPointage = Boolean(
-    user &&
-    (sigRole === "ADMIN" || sigRole === "CISCO") &&
-    sigConfig.modules.pointage
-  );
+    useEffect(() => {
+      showMarkerNamesRef.current = showMarkerNames;
+      const map = mapRef.current;
+      if (map) {
+        applySigMarkerZoom(map.getContainer(), map.getZoom(), showMarkerNames);
+      }
+    }, [showMarkerNames]);
 
-  const canStartDeplacement = Boolean(
-    user &&
-    (sigRole === "ADMIN" || sigRole === "CISCO") &&
-    sigConfig.modules.deplacement
-  );
+    useEffect(() => {
+      measureDistanceEnabledRef.current = measureDistanceEnabled;
+      distanceFirstMarkerRef.current = null;
+      if (!measureDistanceEnabled) distanceLayerRef.current.clearLayers();
+    }, [measureDistanceEnabled]);
 
-  const canStartValidation = Boolean(
-    user && sigConfig.permissions.verifier
-  );
+    measureMarkerClickRef.current = ({ latLng, name }) => {
+      if (!measureDistanceEnabledRef.current) return;
+      const first = distanceFirstMarkerRef.current;
+      if (!first) {
+        distanceFirstMarkerRef.current = { latLng, name };
+        toast.info(`Point de départ : ${name}. Cliquez sur le deuxième marqueur.`);
+        return;
+      }
 
-  const canModifySig =
-    canStartPointage || canStartDeplacement || canStartValidation;
-
-  const formatActionDuration = (totalSeconds: number) => {
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    return [hours, minutes, seconds]
-      .map((value) => String(value).padStart(2, "0"))
-      .join(":");
-  };
-
-  const getHeaderActionLabel = (action: SigHeaderAction) => {
-    if (action === "POINTAGE") return "Pointage";
-    if (action === "DEPLACEMENT") return "Déplacement";
-    return "Validation";
-  };
-
-  const startHeaderAction = (action: SigHeaderAction): boolean => {
-    if (activeHeaderAction !== null) {
-      toast.warning("Terminez d'abord l'action actuellement en cours.");
-      return false;
-    }
-
-    const allowed =
-      action === "POINTAGE"
-        ? canStartPointage
-        : action === "DEPLACEMENT"
-          ? canStartDeplacement
-          : canStartValidation;
-
-    if (!allowed) {
-      toast.error("Cette action n'est pas autorisée pour votre profil ou son module est désactivé.");
-      return false;
-    }
-
-    if (actionRecapTimerRef.current !== null) {
-      window.clearTimeout(actionRecapTimerRef.current);
-      actionRecapTimerRef.current = null;
-    }
-
-    setActionRecap(null);
-    setActiveHeaderAction(action);
-    setActionStartedAt(Date.now());
-    setActionElapsedSeconds(0);
-
-    if (action === "POINTAGE") {
-      setPointageType(null);
-      setShowPointageTypeDialog(true);
-    }
-
-    if (action === "DEPLACEMENT") {
-      // Le déplacement effectif reste soumis au contrôle de zoom
-      // et à la commande existante sigMoveEnabled.
-      setSigMoveEnabled(false);
-    }
-
-    return true;
-  };
-
-  const cancelHeaderAction = () => {
-    setActiveHeaderAction(null);
-    setActionStartedAt(null);
-    setActionElapsedSeconds(0);
-    setSigMoveEnabled(false);
-  };
-
-  const finishHeaderAction = () => {
-    if (activeHeaderAction === null || actionStartedAt === null) return;
-
-    const durationSeconds = Math.max(
-      0,
-      Math.floor((Date.now() - actionStartedAt) / 1000)
-    );
-
-    const username =
-      [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
-      user?.username ||
-      "Utilisateur";
-
-    const recap = {
-      action: activeHeaderAction,
-      username,
-      startedAt: actionStartedAt,
-      durationSeconds,
-    };
-
-    if (actionRecapTimerRef.current !== null) {
-      window.clearTimeout(actionRecapTimerRef.current);
-    }
-
-    setActionRecap(recap);
-    actionRecapTimerRef.current = window.setTimeout(() => {
-      setActionRecap(null);
-      actionRecapTimerRef.current = null;
-    }, 15000);
-
-    // Fermeture propre des interfaces associées à l'action.
-    setShowPointageTypeDialog(false);
-    setPointageType(null);
-    setShowGeoEtab(false);
-    setShowGeoVillage(false);
-    setContextMenu(null);
-    setShowDeplacementsModal(false);
-    setSigMoveEnabled(false);
-
-    if (verifyMode) {
-      stopVerification();
-    }
-
-    setActiveHeaderAction(null);
-    setActionStartedAt(null);
-    setActionElapsedSeconds(0);
-  };
-
-  useEffect(() => {
-    if (activeHeaderAction === null || actionStartedAt === null) return;
-
-    const updateElapsed = () => {
-      setActionElapsedSeconds(
-        Math.max(0, Math.floor((Date.now() - actionStartedAt) / 1000))
+      const end = { latLng, name };
+      const distanceKm = turf.distance(
+        turf.point([first.latLng.lng, first.latLng.lat]),
+        turf.point([end.latLng.lng, end.latLng.lat]),
+        { units: "kilometers" },
       );
+      const distanceText = distanceKm < 1
+        ? `${Math.round(distanceKm * 1000)} m`
+        : `${distanceKm.toFixed(2)} km`;
+      const line = L.polyline([first.latLng, end.latLng], {
+        color: "#e11d48", weight: 3, dashArray: "7 6",
+      });
+      distanceLayerRef.current.addLayer(line);
+      const label = document.createElement("div");
+      label.textContent = `${first.name} ↔ ${end.name} : ${distanceText}`;
+      distanceLayerRef.current.addLayer(
+        L.tooltip({ permanent: true, direction: "top", className: "sig-distance-label" })
+          .setLatLng(line.getCenter())
+          .setContent(label),
+      );
+      distanceFirstMarkerRef.current = null;
+      toast.success(`Distance : ${distanceText}`);
     };
 
-    updateElapsed();
-    const interval = window.setInterval(updateElapsed, 1000);
+    // ====================== ACTIONS D'EN-TÊTE SIG ======================
 
-    return () => window.clearInterval(interval);
-  }, [activeHeaderAction, actionStartedAt]);
+    const canStartPointage = Boolean(
+      user &&
+      (sigRole === "ADMIN" || sigRole === "CISCO") &&
+      sigConfig.modules.pointage
+    );
 
-  useEffect(() => {
-    return () => {
+    const canStartDeplacement = Boolean(
+      user &&
+      (sigRole === "ADMIN" || sigRole === "CISCO") &&
+      sigConfig.modules.deplacement
+    );
+
+    const canStartValidation = Boolean(
+      user && sigConfig.permissions.verifier
+    );
+
+    const canModifySig =
+      canStartPointage || canStartDeplacement || canStartValidation;
+
+    const formatActionDuration = (totalSeconds: number) => {
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+
+      return [hours, minutes, seconds]
+        .map((value) => String(value).padStart(2, "0"))
+        .join(":");
+    };
+
+    const getHeaderActionLabel = (action: SigHeaderAction) => {
+      if (action === "POINTAGE") return "Pointage";
+      if (action === "DEPLACEMENT") return "Déplacement";
+      return "Validation";
+    };
+
+    const startHeaderAction = (action: SigHeaderAction): boolean => {
+      if (activeHeaderAction !== null) {
+        toast.warning("Terminez d'abord l'action actuellement en cours.");
+        return false;
+      }
+
+      const allowed =
+        action === "POINTAGE"
+          ? canStartPointage
+          : action === "DEPLACEMENT"
+            ? canStartDeplacement
+            : canStartValidation;
+
+      if (!allowed) {
+        toast.error("Cette action n'est pas autorisée pour votre profil ou son module est désactivé.");
+        return false;
+      }
+
+      if (actionRecapTimerRef.current !== null) {
+        window.clearTimeout(actionRecapTimerRef.current);
+        actionRecapTimerRef.current = null;
+      }
+
+      setActionRecap(null);
+      setActiveHeaderAction(action);
+      setActionStartedAt(Date.now());
+      setActionElapsedSeconds(0);
+
+      if (action === "POINTAGE") {
+        setPointageType(null);
+        setShowPointageTypeDialog(true);
+      }
+
+      if (action === "DEPLACEMENT") {
+        // Le déplacement effectif reste soumis au contrôle de zoom
+        // et à la commande existante sigMoveEnabled.
+        setSigMoveEnabled(false);
+      }
+
+      return true;
+    };
+
+    const cancelHeaderAction = () => {
+      setActiveHeaderAction(null);
+      setActionStartedAt(null);
+      setActionElapsedSeconds(0);
+      setSigMoveEnabled(false);
+    };
+
+    const finishHeaderAction = () => {
+      if (activeHeaderAction === null || actionStartedAt === null) return;
+
+      const durationSeconds = Math.max(
+        0,
+        Math.floor((Date.now() - actionStartedAt) / 1000)
+      );
+
+      const username =
+        [user?.first_name, user?.last_name].filter(Boolean).join(" ") ||
+        user?.username ||
+        "Utilisateur";
+
+      const recap = {
+        action: activeHeaderAction,
+        username,
+        startedAt: actionStartedAt,
+        durationSeconds,
+      };
+
       if (actionRecapTimerRef.current !== null) {
         window.clearTimeout(actionRecapTimerRef.current);
       }
-    };
-  }, []);
 
-  // Un marqueur n'est déplaçable que si le profil a le droit « déplacement »
-  // ET que le mode « Déplacer » est actif (plus de drag suivi d'un snap-back).
-  const applyDraggableState = useCallback(() => {
-    const enabled =
-      permsRef.current.canMove &&
-      activeHeaderActionRef.current === "DEPLACEMENT" &&
-      sigMoveEnabledRef.current;
-    const apply = (layer: any) => {
-      if (!layer?.options || typeof layer.getLatLng !== "function") return;
-      layer.options.draggable = enabled;
-      if (layer.dragging) {
-        if (enabled) layer.dragging.enable();
-        else layer.dragging.disable();
-      }
-    };
-    Object.values(etabLayersRef.current).forEach((group) => group.eachLayer(apply));
-    villageLayerRef.current.eachLayer(apply);
-  }, []);
+      setActionRecap(recap);
+      actionRecapTimerRef.current = window.setTimeout(() => {
+        setActionRecap(null);
+        actionRecapTimerRef.current = null;
+      }, 15000);
 
-  useEffect(() => {
-    applyDraggableState();
-  }, [sigMoveEnabled, sigConfig.modules.deplacement, activeHeaderAction, applyDraggableState]);
-
-  // Si le droit de déplacement disparaît, le mode « Déplacer » est coupé.
-  useEffect(() => {
-    if (
-      (!sigConfig.modules.deplacement || activeHeaderAction !== "DEPLACEMENT") &&
-      sigMoveEnabled
-    ) {
+      // Fermeture propre des interfaces associées à l'action.
+      setShowPointageTypeDialog(false);
+      setPointageType(null);
+      setShowGeoEtab(false);
+      setShowGeoVillage(false);
+      setContextMenu(null);
+      setShowDeplacementsModal(false);
       setSigMoveEnabled(false);
-    }
-  }, [sigConfig.modules.deplacement, activeHeaderAction, sigMoveEnabled]);
 
-  // Suit la taille réelle du conteneur pendant les transitions des panneaux.
-  // ResizeObserver ne notifie qu'en cas de changement de dimensions ; un seul
-  // requestAnimationFrame regroupe les notifications d'une même frame.
-  useEffect(() => {
-    const container = mapContainerRef.current;
-    if (!container || typeof ResizeObserver === "undefined") return;
+      if (verifyMode) {
+        stopVerification();
+      }
 
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        mapRef.current?.invalidateSize({ animate: false, pan: false });
-      });
-    });
-    observer.observe(container);
-    mapRef.current?.invalidateSize({ animate: false, pan: false });
-
-    return () => {
-      observer.disconnect();
-      if (frame) cancelAnimationFrame(frame);
+      setActiveHeaderAction(null);
+      setActionStartedAt(null);
+      setActionElapsedSeconds(0);
     };
-  }, []);
 
-  // ====================== INIT MAP ======================
-  useEffect(() => {
-    if (mapRef.current || !mapContainerRef.current) return;
+    useEffect(() => {
+      if (activeHeaderAction === null || actionStartedAt === null) return;
 
-    const map = L.map(mapContainerRef.current, {
-      zoomDelta: 0.5,
-      zoomSnap: 0.5,
-      scrollWheelZoom: false,
-    }).setView([-18.9189596, 47.5135653], 6);
-
-    L.control
-      .scale({
-        position: "bottomright",
-        metric: true,
-        imperial: false,
-        maxWidth: 160,
-      })
-      .addTo(map);
-
-    setTimeout(() => {
-      const sc = document.querySelector(".leaflet-control-scale") as HTMLElement;
-      if (sc)
-        Object.assign(sc.style, {
-          backgroundColor: "rgba(255,255,255,0.96)",
-          border: "1px solid #d1d5db",
-          borderRadius: "8px",
-          boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
-          padding: "5px 10px",
-          fontSize: "12px",
-          fontWeight: "500",
-          color: "#1f2937",
-          marginBottom: "14px",
-          marginRight: "14px",
-        });
-      const sl = document.querySelector(".leaflet-control-scale-line") as HTMLElement;
-      if (sl)
-        Object.assign(sl.style, {
-          border: "2.5px solid #374151",
-          borderTop: "none",
-          borderRadius: "3px",
-          padding: "3px 7px",
-          background: "rgba(255,255,255,0.9)",
-          fontWeight: "700",
-        });
-    }, 400);
-
-    const compassDiv = L.DomUtil.create("div", "leaflet-control");
-    compassDiv.id = "compass-control";
-    compassDiv.style.cssText = `
-      position:relative;top:10px;left:5px;z-index:1000;
-      background:rgba(255,255,255,0.95);border:2px solid #ccc;border-radius:50px;
-      padding:6px;box-shadow:0 2px 8px rgba(0,0,0,0.2);pointer-events:none;
-      width:45px;height:45px;display:flex;align-items:center;justify-content:center;
-    `;
-    compassDiv.innerHTML = `<img src="/img/Nord.png" alt="Nord" style="width:36px;height:36px;object-fit:contain;" title="Nord"/>`;
-    document.getElementById("compass-control")?.remove();
-    map.getContainer().appendChild(compassDiv);
-    setTimeout(() => {
-      const zc = document.querySelector(".leaflet-control-zoom") as HTMLElement;
-      if (zc) zc.style.marginTop = "65px";
-    }, 200);
-
-    const DEFAULT_LAYER = L.tileLayer("", {
-      maxZoom: 24,
-      attribution: "© MEN/DPE",
-    });
-
-    const OSM_LAYER = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 22,
-      attribution: "© OpenStreetMap",
-    }).addTo(map);
-    const IMAGERY_LAYER = L.tileLayer(
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      { maxZoom: 22, attribution: "&copy; Esri" },
-    );
-    const MAP_BOX = L.tileLayer(
-      `https://api.mapbox.com/styles/v1/mapbox/streets-v11/tiles/{z}/{x}/{y}?access_token=${MAPBOX_TOKEN}`,
-      {
-        maxZoom: 24,
-        tileSize: 512,
-        zoomOffset: -1,
-        attribution: "&copy; Mapbox",
-      },
-    );
-    const BING_LAYER = L.tileLayer(
-      "https://ecn.t{s}.tiles.virtualearth.net/tiles/a{z}{x}{y}.jpeg?g=587&n=z&key=" + BING_KEY,
-      {
-        maxZoom: 19,
-        attribution: "&copy; Microsoft Bing",
-        subdomains: ["0", "1", "2", "3"],
-      } as any,
-    );
-
-    const layerControl = L.control.layers(
-      {
-        DEFAULT: DEFAULT_LAYER,
-        OSM: OSM_LAYER,
-        IMAGERY: IMAGERY_LAYER,
-        BING: BING_LAYER,
-        MAPBOX: MAP_BOX,
-      },
-      {},
-      { position: "topright", collapsed: false },
-    );
-    layerControl.addTo(map);
-    layerControlRef.current = layerControl;
-    if (layerControl.getContainer() && layerPanelHostRef.current) {
-      layerPanelHostRef.current.appendChild(layerControl.getContainer()!);
-    }
-
-    const ResetControl = L.Control.extend({
-      options: { position: "topleft" as L.ControlPosition },
-      onAdd: () => {
-        const btn = L.DomUtil.create("div", "leaflet-bar leaflet-control");
-        btn.innerHTML =
-          '<a href="#" title="Réinitialiser" style="font-size:16px;line-height:30px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;"><i class="fas fa-redo-alt"></i></a>';
-        btn.onclick = (e) => {
-          e.preventDefault();
-          const drenShp = shpRef.current.dren;
-          const ciscoShp = shpRef.current.cisco;
-          if (drenShp && map.hasLayer(drenShp)) map.fitBounds(drenShp.getBounds());
-          else if (ciscoShp && map.hasLayer(ciscoShp)) map.fitBounds(ciscoShp.getBounds());
-          else map.setView([-18.9189596, 47.5135653], 6);
-        };
-        return btn;
-      },
-    });
-    new ResetControl().addTo(map);
-
-    const FullscreenControl = L.Control.extend({
-      options: { position: "topleft" as L.ControlPosition },
-      onAdd: () => {
-        const btn = L.DomUtil.create("div", "leaflet-bar leaflet-control");
-        btn.innerHTML =
-          '<a href="#" title="Plein écran" style="font-size:16px;line-height:30px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;"><i class="fas fa-expand"></i></a>';
-        btn.onclick = (e) => {
-          e.preventDefault();
-          const container = map.getContainer();
-          if (!document.fullscreenElement) container.requestFullscreen?.();
-          else document.exitFullscreen?.();
-        };
-        return btn;
-      },
-    });
-    new FullscreenControl().addTo(map);
-
-    const DownloadControl = L.Control.extend({
-      options: { position: "topleft" as L.ControlPosition },
-      onAdd: () => {
-        const btn = L.DomUtil.create("div", "leaflet-bar leaflet-control");
-        btn.innerHTML = `
-          <a href="#" title="Télécharger coordonnées des marqueurs actifs" 
-            style="font-size:16px;line-height:30px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
-            <i class="fas fa-download"></i>
-          </a>`;
-
-        btn.onclick = (e: Event) => {
-          e.preventDefault();
-          const { total } = collectActiveMarkers();
-          if (total === 0) {
-            toast.error(
-              "Appliquez d'abord un filtre et activez au moins un groupe de marqueurs pour établissement et/ou village",
-            );
-            return;
-          }
-          setShowDownloadModal(true);
-        };
-        return btn;
-      },
-    });
-    new DownloadControl().addTo(map);
-
-    const legend = new (L.Control.extend({
-      options: { position: "bottomleft" },
-    }))();
-    legend.onAdd = () => {
-      const div = L.DomUtil.create("div", "legend");
-      div.style.cssText =
-        "background:rgba(255,255,255,0.92);padding:10px 14px;border-radius:8px;font-size:12px;line-height:1.8;box-shadow:0 2px 12px rgba(0,0,0,0.15);";
-      div.innerHTML = `<p style="font-size:14px;margin:0 0 4px"><strong><u>Légende</u></strong></p><div class="sig-legend-items">Activez une couche pour afficher sa légende.</div>`;
-      L.DomEvent.disableClickPropagation(div);
-      return div;
-    };
-    legend.addTo(map);
-    legendControlRef.current = legend;
-    if (legend.getContainer() && legendPanelHostRef.current) {
-      legendPanelHostRef.current.appendChild(legend.getContainer()!);
-    }
-    const renderVisibleLegend = () => {
-      const items: string[] = [];
-      const add = (label: string, color: string, icon = "fa fa-square") => {
-        items.push(`<div><i class="${icon}" style="color:${color};width:18px"></i> ${label}</div>`);
+      const updateElapsed = () => {
+        setActionElapsedSeconds(
+          Math.max(0, Math.floor((Date.now() - actionStartedAt) / 1000))
+        );
       };
-      const addBoundary = (label: string, color: string) => {
-        items.push(`<div><span class="inline-block h-3 w-6 shrink-0 border-2 bg-transparent" style="display:inline-block;width:24px;height:12px;box-sizing:border-box;border:2px solid ${color};background:transparent;vertical-align:middle"></span> ${label}</div>`);
+
+      updateElapsed();
+      const interval = window.setInterval(updateElapsed, 1000);
+
+      return () => window.clearInterval(interval);
+    }, [activeHeaderAction, actionStartedAt]);
+
+    useEffect(() => {
+      return () => {
+        if (actionRecapTimerRef.current !== null) {
+          window.clearTimeout(actionRecapTimerRef.current);
+        }
       };
-      for (let n = 0; n <= 3; n++) {
-        const levelName = n === 0 ? "Préscolaire" : n === 1 ? "Primaire" : n === 2 ? "Collège" : "Lycée";
-        for (const sector of [0, 1]) {
-          if (map.hasLayer(etabLayersRef.current[`layer_etabN${n}S${sector}`])) {
-            const color = sector === 0 ? SECTOR_COLORS.public : SECTOR_COLORS.private;
-            const privateOutline = sector === 1 ? "stroke:#fff;stroke-width:.75;paint-order:stroke fill;" : "";
-            const iconHtml = getSchoolLevelIconHtml(`n${n}`, `color:${color};width:18px;${privateOutline}`);
-            if (iconHtml) items.push(`<div>${iconHtml} ${levelName} ${sector === 0 ? "public" : "privé"}</div>`);
-          }
+    }, []);
+
+    // Un marqueur n'est déplaçable que si le profil a le droit « déplacement »
+    // ET que le mode « Déplacer » est actif (plus de drag suivi d'un snap-back).
+    const applyDraggableState = useCallback(() => {
+      const enabled =
+        permsRef.current.canMove &&
+        activeHeaderActionRef.current === "DEPLACEMENT" &&
+        sigMoveEnabledRef.current;
+      const apply = (layer: any) => {
+        if (!layer?.options || typeof layer.getLatLng !== "function") return;
+        layer.options.draggable = enabled;
+        if (layer.dragging) {
+          if (enabled) layer.dragging.enable();
+          else layer.dragging.disable();
         }
-      }
-      if (map.hasLayer(villageLayerRef.current)) {
-        items.push(`<div>${getEtablissementIconHtml("village", VILLAGE_CONFIG.aireColor, 18)} Villages</div>`);
-      }
-      for (const niveau of [1, 2, 3]) {
-        for (const secteur of [0, 1]) {
-          if (map.hasLayer(aireLayersRef.current[`aire_etabN${niveau}S${secteur}`])) {
-            const title = niveau === 1 ? "Aire primaire" : niveau === 2 ? "Aire collège" : "Aire lycée";
-            add(`${title} ${secteur === 0 ? "public" : "privé"}`, NIVEAU_CONFIG[`n${niveau}`].aireColor);
-          }
-        }
-      }
-      if (shpRef.current.dren && map.hasLayer(shpRef.current.dren)) addBoundary("Limite DREN", "#4e73df");
-      if (shpRef.current.cisco && map.hasLayer(shpRef.current.cisco)) addBoundary("Limite CISCO", "#22afbe");
-      if (shpRef.current.commune && map.hasLayer(shpRef.current.commune)) addBoundary("Limite Commune", "#c0c0c0");
-      if (shpRef.current.fokontany && map.hasLayer(shpRef.current.fokontany)) addBoundary("Limite Fokontany", "#55ff00");
-      const host = legend.getContainer()?.querySelector(".sig-legend-items");
-      if (host) host.innerHTML = items.length ? items.join("") : "Aucune couche SIG active.";
-    };
-    renderLegendRef.current = renderVisibleLegend;
-    map.on("overlayadd overlayremove", renderVisibleLegend);
+      };
+      Object.values(etabLayersRef.current).forEach((group) => group.eachLayer(apply));
+      villageLayerRef.current.eachLayer(apply);
+    }, []);
 
-    setTimeout(() => {
-      const scale = document.querySelector(".leaflet-control-scale") as HTMLElement;
-      if (scale) {
-        scale.style.marginLeft = "20px";
-        scale.style.marginBottom = "8px";
-      }
-    }, 400);
+    useEffect(() => {
+      applyDraggableState();
+    }, [sigMoveEnabled, sigConfig.modules.deplacement, activeHeaderAction, applyDraggableState]);
 
-    const zoomCtrl = new (L.Control.extend({
-      options: { position: "topleft" },
-    }))();
-    zoomCtrl.onAdd = () => {
-      const div = L.DomUtil.create("div", "");
-      div.style.cssText =
-        "background:#272729af;padding:4px 10px;font-size:12px;color:#fff;border-radius:4px;";
-      div.id = "zoom-indicator";
-      div.innerHTML = `Niveau de Zoom: ${map.getZoom()}`;
-      return div;
-    };
-    zoomCtrl.addTo(map);
-
-    map.on("zoomend", () => {
-      const z = map.getZoom();
-      setZoomLevel(z);
-      const el = document.getElementById("zoom-indicator");
-      if (el) el.innerHTML = `Niveau de Zoom: ${z}`;
-      let fontSize = "0px";
-      if (showMarkerNamesRef.current) {
-        if (z > 16) fontSize = "13px";
-        else if (z > 14) fontSize = "10px";
-        else fontSize = "8px";
-      }
-      document
-        .querySelectorAll<HTMLElement>(".label-etab")
-        .forEach((el) => (el.style.fontSize = fontSize));
-      document
-        .querySelectorAll<HTMLElement>(".label-village")
-        .forEach((el) => (el.style.fontSize = fontSize));
-      // ⚠️ Correctif : la case "Déplacer" est un input React contrôlé
-      // (`checked={sigMoveEnabled}`). La modifier directement via le DOM
-      // (`moveCheckbox.checked = false`) ne fonctionnait pas de façon fiable :
-      // React réaffiche l'état précédent (`true`) au prochain rendu, ce qui
-      // désynchronisait visuellement la case de l'état réel. On met
-      // désormais à jour l'état React lui-même, qui pilote à la fois la case
-      // à cocher et la ref utilisée par les handlers de drag.
-      if (sigMoveEnabledRef.current && z < MOVE_MIN_ZOOM) {
+    // Si le droit de déplacement disparaît, le mode « Déplacer » est coupé.
+    useEffect(() => {
+      if (
+        (!sigConfig.modules.deplacement || activeHeaderAction !== "DEPLACEMENT") &&
+        sigMoveEnabled
+      ) {
         setSigMoveEnabled(false);
       }
-    });
+    }, [sigConfig.modules.deplacement, activeHeaderAction, sigMoveEnabled]);
 
-    map.on("baselayerchange", (e: any) => {
-      const z = map.getZoom();
-      const isDark = e.name !== "DEFAULT" && e.name !== "OSM" && e.name !== "MAPBOX";
-      const color = isDark ? "dodgerblue" : "black";
-      if (z > 12) {
-        document
-          .querySelectorAll<HTMLElement>(".label-etab")
-          .forEach((el) => (el.style.color = color));
-        document
-          .querySelectorAll<HTMLElement>(".label-village")
-          .forEach((el) => (el.style.color = color));
-      }
-    });
+    // Suit la taille réelle du conteneur pendant les transitions des panneaux.
+    // ResizeObserver ne notifie qu'en cas de changement de dimensions ; un seul
+    // requestAnimationFrame regroupe les notifications d'une même frame.
+    useEffect(() => {
+      const container = mapContainerRef.current;
+      if (!container || typeof ResizeObserver === "undefined") return;
 
-    map.on("click", () => setContextMenu(null));
-
-    for (let n = 0; n < 4; n++) {
-      for (let s = 0; s < 2; s++) {
-        etabLayersRef.current[`layer_etabN${n}S${s}`] = new L.LayerGroup();
-        aireLayersRef.current[`aire_etabN${n}S${s}`] = new L.LayerGroup();
-      }
-    }
-
-    mapRef.current = map;
-    distanceLayerRef.current.addTo(map);
-    map.on("overlayadd", syncAireLayerVisibility);
-    map.on("overlayremove", syncAireLayerVisibility);
-
-    djangoGet<Dren[]>("/sig/dren/").then(setDrens).catch(console.error);
-
-    return () => {
-      map.remove();
-      mapRef.current = null;
-    };
-  }, [syncAireLayerVisibility]);
-
-  // ====================== CHARGER TABLES BANCS ======================
-  useEffect(() => {
-    setTablesBancs([]);
-    if (!selectedSchool?.CODE_ETAB) return;
-    let cancelled = false;
-
-    const load = async () => {
-      try {
-        const params = new URLSearchParams({
-          niveau: String(niveau),
-          code_etab: String(selectedSchool.CODE_ETAB),
+      let frame = 0;
+      const observer = new ResizeObserver(() => {
+        if (frame) cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          mapRef.current?.invalidateSize({ animate: false, pan: false });
         });
-        const data = await djangoGet(`/sig/tables-bancs/?${params}`);
-        if (!cancelled) setTablesBancs(data);
-      } catch (err) {
-        if (!cancelled) console.error("Erreur tables-bancs:", err);
+      });
+      observer.observe(container);
+      mapRef.current?.invalidateSize({ animate: false, pan: false });
+
+      return () => {
+        observer.disconnect();
+        if (frame) cancelAnimationFrame(frame);
+      };
+    }, []);
+
+    // ====================== INIT MAP ======================
+    useEffect(() => {
+      if (mapRef.current || !mapContainerRef.current) return;
+
+      const map = L.map(mapContainerRef.current, {
+        zoomDelta: 0.5,
+        zoomSnap: 0.5,
+        scrollWheelZoom: false,
+      }).setView([-18.9189596, 47.5135653], 6);
+
+      L.control
+        .scale({
+          position: "bottomright",
+          metric: true,
+          imperial: false,
+          maxWidth: 160,
+        })
+        .addTo(map);
+
+      setTimeout(() => {
+        const sc = document.querySelector(".leaflet-control-scale") as HTMLElement;
+        if (sc)
+          Object.assign(sc.style, {
+            backgroundColor: "rgba(255,255,255,0.96)",
+            border: "1px solid #d1d5db",
+            borderRadius: "8px",
+            boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
+            padding: "5px 10px",
+            fontSize: "12px",
+            fontWeight: "500",
+            color: "#1f2937",
+            marginBottom: "14px",
+            marginRight: "14px",
+          });
+        const sl = document.querySelector(".leaflet-control-scale-line") as HTMLElement;
+        if (sl)
+          Object.assign(sl.style, {
+            border: "2.5px solid #374151",
+            borderTop: "none",
+            borderRadius: "3px",
+            padding: "3px 7px",
+            background: "rgba(255,255,255,0.9)",
+            fontWeight: "700",
+          });
+      }, 400);
+
+      const compassDiv = L.DomUtil.create("div", "leaflet-control");
+      compassDiv.id = "compass-control";
+      compassDiv.style.cssText = `
+        position:relative;top:10px;left:5px;z-index:1000;
+        background:rgba(255,255,255,0.95);border:2px solid #ccc;border-radius:50px;
+        padding:6px;box-shadow:0 2px 8px rgba(0,0,0,0.2);pointer-events:none;
+        width:45px;height:45px;display:flex;align-items:center;justify-content:center;
+      `;
+      compassDiv.innerHTML = `<img src="/img/Nord.png" alt="Nord" style="width:36px;height:36px;object-fit:contain;" title="Nord"/>`;
+      document.getElementById("compass-control")?.remove();
+      map.getContainer().appendChild(compassDiv);
+      setTimeout(() => {
+        const zc = document.querySelector(".leaflet-control-zoom") as HTMLElement;
+        if (zc) zc.style.marginTop = "65px";
+      }, 200);
+
+      const DEFAULT_LAYER = L.tileLayer("", {
+        maxZoom: 24,
+        attribution: "© MEN/DPE",
+      });
+
+      const OSM_LAYER = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 22,
+        attribution: "© OpenStreetMap",
+      }).addTo(map);
+      const IMAGERY_LAYER = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        { maxZoom: 22, attribution: "&copy; Esri" },
+      );
+      const MAP_BOX = L.tileLayer(
+        `https://api.mapbox.com/styles/v1/mapbox/streets-v11/tiles/{z}/{x}/{y}?access_token=${MAPBOX_TOKEN}`,
+        {
+          maxZoom: 24,
+          tileSize: 512,
+          zoomOffset: -1,
+          attribution: "&copy; Mapbox",
+        },
+      );
+      const BING_LAYER = L.tileLayer(
+        "https://ecn.t{s}.tiles.virtualearth.net/tiles/a{z}{x}{y}.jpeg?g=587&n=z&key=" + BING_KEY,
+        {
+          maxZoom: 19,
+          attribution: "&copy; Microsoft Bing",
+          subdomains: ["0", "1", "2", "3"],
+        } as any,
+      );
+
+      const layerControl = L.control.layers(
+        {
+          DEFAULT: DEFAULT_LAYER,
+          OSM: OSM_LAYER,
+          IMAGERY: IMAGERY_LAYER,
+          BING: BING_LAYER,
+          MAPBOX: MAP_BOX,
+        },
+        {},
+        { position: "topright", collapsed: false },
+      );
+      layerControl.addTo(map);
+      layerControlRef.current = layerControl;
+      if (layerControl.getContainer() && layerPanelHostRef.current) {
+        layerPanelHostRef.current.appendChild(layerControl.getContainer()!);
       }
-    };
 
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedSchool, niveau]);
+      const ResetControl = L.Control.extend({
+        options: { position: "topleft" as L.ControlPosition },
+        onAdd: () => {
+          const btn = L.DomUtil.create("div", "leaflet-bar leaflet-control");
+          btn.innerHTML =
+            '<a href="#" title="Réinitialiser" style="font-size:16px;line-height:30px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;"><i class="fas fa-redo-alt"></i></a>';
+          btn.onclick = (e) => {
+            e.preventDefault();
+            const drenShp = shpRef.current.dren;
+            const ciscoShp = shpRef.current.cisco;
+            if (drenShp && map.hasLayer(drenShp)) map.fitBounds(drenShp.getBounds());
+            else if (ciscoShp && map.hasLayer(ciscoShp)) map.fitBounds(ciscoShp.getBounds());
+            else map.setView([-18.9189596, 47.5135653], 6);
+          };
+          return btn;
+        },
+      });
+      new ResetControl().addTo(map);
 
-  // ====================== CHARGER CONFIG SIG ======================
-  // Le backend est l'unique source de vérité des rôles, modules et permissions.
-  // Toute réponse invalide ou erreur entraîne une désactivation complète.
-  useEffect(() => {
-    let cancelled = false;
+      const FullscreenControl = L.Control.extend({
+        options: { position: "topleft" as L.ControlPosition },
+        onAdd: () => {
+          const btn = L.DomUtil.create("div", "leaflet-bar leaflet-control");
+          btn.innerHTML =
+            '<a href="#" title="Plein écran" style="font-size:16px;line-height:30px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;"><i class="fas fa-expand"></i></a>';
+          btn.onclick = (e) => {
+            e.preventDefault();
+            const container = map.getContainer();
+            if (!document.fullscreenElement) container.requestFullscreen?.();
+            else document.exitFullscreen?.();
+          };
+          return btn;
+        },
+      });
+      new FullscreenControl().addTo(map);
 
-    const loadConfig = async () => {
-      setSigConfig(emptySigConfig());
-      setAccessDenied(false);
+      const DownloadControl = L.Control.extend({
+        options: { position: "topleft" as L.ControlPosition },
+        onAdd: () => {
+          const btn = L.DomUtil.create("div", "leaflet-bar leaflet-control");
+          btn.innerHTML = `
+            <a href="#" title="Télécharger coordonnées des marqueurs actifs"
+              style="font-size:16px;line-height:30px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;">
+              <i class="fas fa-download"></i>
+            </a>`;
 
-      try {
-        const res = await djangoGet("/sig/config/");
-        if (cancelled) return;
+          // État visuel initial : les effets React peuvent s'exécuter
+          // avant la création du contrôle Leaflet.
+          const link = btn.querySelector("a");
+          if (link) {
+            const disabled = !canExportRef.current || !hasAppliedFilterRef.current;
+            link.setAttribute("aria-disabled", String(disabled));
+            link.style.opacity = disabled ? "0.45" : "1";
+            link.style.cursor = disabled ? "not-allowed" : "pointer";
+            link.style.pointerEvents = disabled ? "none" : "auto";
+            link.title = disabled
+              ? "Appliquez un filtre pour activer le téléchargement"
+              : "Télécharger les coordonnées des marqueurs actifs";
+          }
 
-        const config = parseSigConfig(res);
-        setSigConfig(config);
-        setAccessDenied(config.role === "UNKNOWN");
-      } catch (err) {
-        if (cancelled) return;
-        console.error("Erreur /sig/config/:", err);
+          btn.onclick = (e: Event) => {
+            e.preventDefault();
+            if (!canExportRef.current || !hasAppliedFilterRef.current) return;
+
+            const { total } = collectActiveMarkers();
+            if (total === 0) {
+              toast.error(
+                "Appliquez d'abord un filtre et activez au moins un groupe de marqueurs pour établissement et/ou village",
+              );
+              return;
+            }
+            setShowDownloadModal(true);
+          };
+          return btn;
+        },
+      });
+      downloadControlRef.current = new DownloadControl();
+
+      if (canExportRef.current) {
+        downloadControlRef.current.addTo(map);
+      }
+
+      const legend = new (L.Control.extend({
+        options: { position: "bottomleft" },
+      }))();
+      legend.onAdd = () => {
+        const div = L.DomUtil.create("div", "legend");
+        div.style.cssText =
+          "background:rgba(255,255,255,0.92);padding:10px 14px;border-radius:8px;font-size:12px;line-height:1.8;box-shadow:0 2px 12px rgba(0,0,0,0.15);";
+        div.innerHTML = `<p style="font-size:14px;margin:0 0 4px"><strong><u>Légende</u></strong></p><div class="sig-legend-items">Activez une couche pour afficher sa légende.</div>`;
+        L.DomEvent.disableClickPropagation(div);
+        return div;
+      };
+      legend.addTo(map);
+      legendControlRef.current = legend;
+      if (legend.getContainer() && legendPanelHostRef.current) {
+        legendPanelHostRef.current.appendChild(legend.getContainer()!);
+      }
+      const renderVisibleLegend = () => {
+        const items: string[] = [];
+        const add = (label: string, color: string, icon = "fa fa-square") => {
+          items.push(`<div><i class="${icon}" style="color:${color};width:18px"></i> ${label}</div>`);
+        };
+        const addBoundary = (label: string, color: string) => {
+          items.push(`<div><span class="inline-block h-3 w-6 shrink-0 border-2 bg-transparent" style="display:inline-block;width:24px;height:12px;box-sizing:border-box;border:2px solid ${color};background:transparent;vertical-align:middle"></span> ${label}</div>`);
+        };
+        for (let n = 0; n <= 3; n++) {
+          const levelName = n === 0 ? "Préscolaire" : n === 1 ? "Primaire" : n === 2 ? "Collège" : "Lycée";
+          for (const sector of [0, 1]) {
+            if (map.hasLayer(etabLayersRef.current[`layer_etabN${n}S${sector}`])) {
+              const color = getSigEtablissementColor(`n${n}`, sector);
+              const privateOutline = sector === 1 ? "stroke:#fff;stroke-width:.75;paint-order:stroke fill;" : "";
+              const iconHtml = getSchoolLevelIconHtml(`n${n}`, `color:${color};width:18px;${privateOutline}`);
+              if (iconHtml) items.push(`<div>${iconHtml} ${levelName} ${sector === 0 ? "public" : "privé"}</div>`);
+            }
+          }
+        }
+        if (map.hasLayer(villageLayerRef.current)) {
+          items.push(`<div>${getEtablissementIconHtml("village", VILLAGE_CONFIG.aireColor, 18)} Villages</div>`);
+        }
+        for (const niveau of [1, 2, 3]) {
+          for (const secteur of [0, 1]) {
+            if (map.hasLayer(aireLayersRef.current[`aire_etabN${niveau}S${secteur}`])) {
+              const title = niveau === 1 ? "Aire primaire" : niveau === 2 ? "Aire collège" : "Aire lycée";
+              add(`${title} ${secteur === 0 ? "public" : "privé"}`, NIVEAU_CONFIG[`n${niveau}`].aireColor);
+            }
+          }
+        }
+        if (shpRef.current.dren && map.hasLayer(shpRef.current.dren)) addBoundary("Limite DREN", "#4e73df");
+        if (shpRef.current.cisco && map.hasLayer(shpRef.current.cisco)) addBoundary("Limite CISCO", "#22afbe");
+        if (shpRef.current.commune && map.hasLayer(shpRef.current.commune)) addBoundary("Limite Commune", "#c0c0c0");
+        if (shpRef.current.fokontany && map.hasLayer(shpRef.current.fokontany)) addBoundary("Limite Fokontany", "#55ff00");
+        const host = legend.getContainer()?.querySelector(".sig-legend-items");
+        if (host) host.innerHTML = items.length ? items.join("") : "Aucune couche SIG active.";
+      };
+      renderLegendRef.current = renderVisibleLegend;
+      map.on("overlayadd overlayremove", renderVisibleLegend);
+
+      setTimeout(() => {
+        const scale = document.querySelector(".leaflet-control-scale") as HTMLElement;
+        if (scale) {
+          scale.style.marginLeft = "20px";
+          scale.style.marginBottom = "8px";
+        }
+      }, 400);
+
+      const zoomCtrl = new (L.Control.extend({
+        options: { position: "topleft" },
+      }))();
+      zoomCtrl.onAdd = () => {
+        const div = L.DomUtil.create("div", "");
+        div.style.cssText =
+          "background:#272729af;padding:4px 10px;font-size:12px;color:#fff;border-radius:4px;";
+        div.id = "zoom-indicator";
+        div.innerHTML = `Niveau de Zoom: ${map.getZoom()}`;
+        return div;
+      };
+      zoomCtrl.addTo(map);
+
+      map.on("zoomend", () => {
+        const z = map.getZoom();
+        setZoomLevel(z);
+        const el = document.getElementById("zoom-indicator");
+        if (el) el.innerHTML = `Niveau de Zoom: ${z}`;
+        applySigMarkerZoom(
+          map.getContainer(),
+          z,
+          showMarkerNamesRef.current,
+        );
+        // ⚠️ Correctif : la case "Déplacer" est un input React contrôlé
+        // (`checked={sigMoveEnabled}`). La modifier directement via le DOM
+        // (`moveCheckbox.checked = false`) ne fonctionnait pas de façon fiable :
+        // React réaffiche l'état précédent (`true`) au prochain rendu, ce qui
+        // désynchronisait visuellement la case de l'état réel. On met
+        // désormais à jour l'état React lui-même, qui pilote à la fois la case
+        // à cocher et la ref utilisée par les handlers de drag.
+        if (sigMoveEnabledRef.current && z < MOVE_MIN_ZOOM) {
+          setSigMoveEnabled(false);
+        }
+      });
+
+      map.on("baselayerchange", (e: any) => {
+        const z = map.getZoom();
+        const isDark = e.name !== "DEFAULT" && e.name !== "OSM" && e.name !== "MAPBOX";
+        const color = isDark ? "dodgerblue" : "black";
+        if (z > 12) {
+          document
+            .querySelectorAll<HTMLElement>(".label-etab")
+            .forEach((el) => (el.style.color = color));
+          document
+            .querySelectorAll<HTMLElement>(".label-village")
+            .forEach((el) => (el.style.color = color));
+        }
+      });
+
+      map.on("click", () => setContextMenu(null));
+
+      for (let n = 0; n < 4; n++) {
+        for (let s = 0; s < 2; s++) {
+          etabLayersRef.current[`layer_etabN${n}S${s}`] = new L.LayerGroup();
+          aireLayersRef.current[`aire_etabN${n}S${s}`] = new L.LayerGroup();
+        }
+      }
+
+      mapRef.current = map;
+      distanceLayerRef.current.addTo(map);
+      map.on("overlayadd", syncAireLayerVisibility);
+      map.on("overlayremove", syncAireLayerVisibility);
+
+      djangoGet<Dren[]>("/sig/dren/").then(setDrens).catch(console.error);
+
+      return () => {
+        map.remove();
+        mapRef.current = null;
+        downloadControlRef.current = null;
+      };
+    }, [syncAireLayerVisibility]);
+
+    // ====================== CHARGER TABLES BANCS ======================
+    useEffect(() => {
+      setTablesBancs([]);
+      if (!selectedSchool?.CODE_ETAB) return;
+      let cancelled = false;
+
+      const load = async () => {
+        try {
+          const params = new URLSearchParams({
+            niveau: String(niveau),
+            code_etab: String(selectedSchool.CODE_ETAB),
+          });
+          const data = await djangoGet(`/sig/tables-bancs/?${params}`);
+          if (!cancelled) setTablesBancs(data);
+        } catch (err) {
+          if (!cancelled) console.error("Erreur tables-bancs:", err);
+        }
+      };
+
+      load();
+      return () => {
+        cancelled = true;
+      };
+    }, [selectedSchool, niveau]);
+
+    // ====================== CHARGER CONFIG SIG ======================
+    // Le backend est l'unique source de vérité des rôles, modules et permissions.
+    // Toute réponse invalide ou erreur entraîne une désactivation complète.
+    useEffect(() => {
+      let cancelled = false;
+
+      const loadConfig = async () => {
         setSigConfig(emptySigConfig());
-        setAccessDenied(true);
-        toast.error("Configuration SIG indisponible : tous les droits sont désactivés");
-      }
-    };
+        setAccessDenied(false);
 
-    loadConfig();
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+        try {
+          const res = await djangoGet("/sig/config/");
+          if (cancelled) return;
 
-  // ====================== DÉPLACEMENTS ======================
-  const loadDeplacements = async (): Promise<boolean> => {
-    try {
-      if (!sigConfig.permissions.verifier) {
-        toast.error("Action non autorisée pour votre profil");
-        return false;
-      }
+          const config = parseSigConfig(res);
+          setSigConfig(config);
+          setAccessDenied(config.role === "UNKNOWN");
+        } catch (err) {
+          if (cancelled) return;
+          console.error("Erreur /sig/config/:", err);
+          setSigConfig(emptySigConfig());
+          setAccessDenied(true);
+          toast.error("Configuration SIG indisponible : tous les droits sont désactivés");
+        }
+      };
 
-      let dren = selectedDren;
-      let cisco = selectedCisco;
+      loadConfig();
+      return () => {
+        cancelled = true;
+      };
+    }, [user]);
 
-      if (sigRole === "CISCO") {
-        dren = Number(user?.dren ?? 0) || 0;
-        cisco = Number(user?.cisco ?? 0) || 0;
-        if (dren <= 0 || cisco <= 0) {
-          toast.error("Périmètre CISCO du compte introuvable");
+    // ====================== DÉPLACEMENTS ======================
+    const loadDeplacements = async (): Promise<boolean> => {
+      try {
+        if (!sigConfig.permissions.verifier) {
+          toast.error("Action non autorisée pour votre profil");
           return false;
         }
-      } else if (dren <= 0) {
-        toast.error("Sélectionnez une DREN pour consulter les déplacements");
+
+        let dren = selectedDren;
+        let cisco = selectedCisco;
+
+        if (sigRole === "CISCO") {
+          dren = Number(user?.dren ?? 0) || 0;
+          cisco = Number(user?.cisco ?? 0) || 0;
+          if (dren <= 0 || cisco <= 0) {
+            toast.error("Périmètre CISCO du compte introuvable");
+            return false;
+          }
+        } else if (dren <= 0) {
+          toast.error("Sélectionnez une DREN pour consulter les déplacements");
+          return false;
+        }
+
+        const url =
+          `/sig/deplacements/non-valides/?dren=${dren}` +
+          (cisco > 0 ? `&cisco=${cisco}` : "");
+
+        const response = await djangoGet(url);
+        const data = Array.isArray(response?.data) ? response.data : [];
+        setDeplacements(data);
+
+        if (data.length > 0) {
+          toast.success(`📋 ${data.length} déplacement${data.length > 1 ? "s" : ""} en attente`);
+        } else {
+          toast.info("Aucun déplacement en attente pour ce périmètre", {
+            duration: 3000,
+          });
+        }
+        return data.length > 0;
+      } catch (e: any) {
+        console.error(e);
+        toast.error(
+          e?.status === 403
+            ? "Vous n'avez pas accès aux déplacements de cette zone"
+            : "Impossible de charger les déplacements",
+        );
+        setDeplacements([]);
         return false;
       }
+    };
 
-      const url =
-        `/sig/deplacements/non-valides/?dren=${dren}` +
-        (cisco > 0 ? `&cisco=${cisco}` : "");
-
-      const response = await djangoGet(url);
-      const data = Array.isArray(response?.data) ? response.data : [];
-      setDeplacements(data);
-
-      if (data.length > 0) {
-        toast.success(`📋 ${data.length} déplacement${data.length > 1 ? "s" : ""} en attente`);
-      } else {
-        toast.info("Aucun déplacement en attente pour ce périmètre", {
-          duration: 3000,
-        });
-      }
-      return true;
-    } catch (e: any) {
-      console.error(e);
-      toast.error(
-        e?.status === 403
-          ? "Vous n'avez pas accès aux déplacements de cette zone"
-          : "Impossible de charger les déplacements",
-      );
-      setDeplacements([]);
-      return false;
-    }
-  };
-
-  const openValidationAction = async () => {
+    const openValidationAction = async () => {
     if (!canStartValidation) {
       toast.error("Consultation des déplacements non autorisée.");
       return;
     }
 
+    // Pour CISCO : vérifier la liste avant de démarrer l'action.
+    if (sigRole === "CISCO") {
+      const hasDeplacements = await loadDeplacements();
+
+      if (!hasDeplacements) {
+        return; // Liste vide ou chargement en erreur : aucune action ne démarre.
+      }
+
+      if (!startHeaderAction("VALIDATION")) return;
+
+      setShowDeplacementsModal(true);
+      return;
+    }
+
+    // Comportement actuel pour les autres rôles.
     if (!startHeaderAction("VALIDATION")) return;
 
     const loaded = await loadDeplacements();
@@ -1729,14 +1853,14 @@ const SIG = () => {
       if (isNaN(lat) || isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return;
 
       const secteur = Number(dataEtab.SECTEUR) === 0 ? 0 : 1;
-      const sectorColor = secteur === 0 ? SECTOR_COLORS.public : SECTOR_COLORS.private;
+      const sectorColor = getSigEtablissementColor(niveauKey, secteur);
       const sectorOutline = secteur === 1 ? "stroke:#fff;stroke-width:.75;paint-order:stroke fill;" : "";
       const schoolIconHtml = getSchoolLevelIconHtml(niveauKey, `color:${sectorColor};${sectorOutline}`);
       const iconHtml = schoolIconHtml || `<i class="fas fa-map-marker-alt" aria-hidden="true"></i>`;
       const icon = L.divIcon({
         className: "custom-icon",
         iconSize: [20, 20],
-        html: `${iconHtml}<span class="label-etab" style="font-size:${showMarkerNamesRef.current ? "11px" : "0px"};position:absolute;top:10px;left:18px;white-space:nowrap;background:rgba(255,255,255,.88);padding:1px 4px;border-radius:3px;color:#111;">${dataEtab.NOM_ETAB}</span>`,
+        html: `<span class="marker-glyph" data-base-size="20">${iconHtml}</span><span class="label-etab" style="font-size:${showMarkerNamesRef.current ? "11px" : "0px"};position:absolute;top:10px;left:18px;white-space:nowrap;background:rgba(255,255,255,.88);padding:1px 4px;border-radius:3px;color:#111;">${dataEtab.NOM_ETAB}</span>`,
       });
 
       const latLng: [number, number] = [lat, lng];
@@ -1751,6 +1875,13 @@ const SIG = () => {
         draggable: false,
         properties: dataEtab,
       } as any);
+      marker.on("add", () => {
+        applySigMarkerZoom(
+          marker.getElement(),
+          mapRef.current?.getZoom() ?? 6,
+          showMarkerNamesRef.current,
+        );
+      });
 
       marker.on("mouseover", () =>
         showTooltip(
@@ -1848,6 +1979,7 @@ const SIG = () => {
       return;
     }
 
+    setHasAppliedFilter(false);
     setLoading(true);
     setShowFilters(false);
     setContextMenu(null);
@@ -2014,7 +2146,7 @@ const SIG = () => {
         const icon = L.divIcon({
           className: "custom-icon",
           iconSize: [18, 18],
-          html: `${villageIconHtml}<span class="label-village" style="font-size:${showMarkerNamesRef.current ? "11px" : "0px"};position:absolute;top:10px;left:18px;white-space:nowrap;background:rgba(255,255,255,.88);padding:1px 4px;border-radius:3px;color:#111;">${v.name || "Village"}</span>`,
+          html: `<span class="marker-glyph" data-base-size="18">${villageIconHtml}</span><span class="label-village" style="font-size:${showMarkerNamesRef.current ? "11px" : "0px"};position:absolute;top:10px;left:18px;white-space:nowrap;background:rgba(255,255,255,.88);padding:1px 4px;border-radius:3px;color:#111;">${v.name || "Village"}</span>`,
         });
 
         // ⚠️ Correctif : les propriétés du village doivent être posées dans
@@ -2028,6 +2160,13 @@ const SIG = () => {
           draggable: false,
           properties: v,
         } as any);
+        marker.on("add", () => {
+          applySigMarkerZoom(
+            marker.getElement(),
+            mapRef.current?.getZoom() ?? 6,
+            showMarkerNamesRef.current,
+          );
+        });
 
         marker.on("mouseover", () =>
           showTooltip(
@@ -2182,6 +2321,7 @@ const SIG = () => {
       }
       syncAireLayerVisibility();
 
+      setHasAppliedFilter(true);
       toast.success(
         `Chargement terminé : ${n0Data.length + n1Data.length + n2Data.length + n3Data.length} établissements`,
       );
@@ -2259,8 +2399,34 @@ const SIG = () => {
       setSelectedEtabGeo(null);
       setFilterEtabName("");
       setShowGeoEtab(false);
-      const map = mapRef.current;
-      if (map) L.marker([geoCoords.lat, geoCoords.lng]).addTo(map).bindPopup(etab.NOM_ETAB).openPopup();
+      // Création du marqueur SIG définitif dans sa couche d'origine.
+      const niveauRaw = Number(etab.NIVEAU ?? 1);
+      const niveau = [0, 1, 2, 3].includes(niveauRaw) ? niveauRaw : 1;
+
+      const secteurText = String(etab.SECTEUR ?? "").trim().toUpperCase();
+      const secteur =
+        Number(etab.SECTEUR) === 0 || secteurText === "PUBLIC" ? 0 : 1;
+
+      const markerData = {
+        ...etab,
+        NIVEAU: niveau,
+        SECTEUR: secteur,
+        latitude: geoCoords.lat,
+        longitude: geoCoords.lng,
+      };
+
+      const markerItems = createLayerEtab([markerData], `n${niveau}`);
+
+      // Actualisation de l'index de recherche sans recharger la carte.
+      setSearchItems((prev) => [
+        ...prev.filter(
+          (item) => String(item.id) !== String(etab.CODE_ETAB)
+        ),
+        ...markerItems,
+      ]);
+
+      // Respect des droits et du mode de déplacement actif.
+      applyDraggableState();
     } catch (err: any) {
       toast.error(err?.message || "Erreur lors de la géolocalisation");
     }
@@ -2317,9 +2483,111 @@ const SIG = () => {
         elec: false,
         eau: false,
       });
-      const map = mapRef.current;
-      if (map)
-        L.marker([geoCoords.lat, geoCoords.lng]).addTo(map).bindPopup(normalizedVillageName).openPopup();
+      // Récupérer le véritable identifiant du village enregistré.
+      // Le POST de création ne renvoie actuellement pas cet identifiant.
+      let villageRows: any[] = [];
+
+      try {
+        villageRows = await djangoGet<any[]>(
+          `/sig/layer-villages/${selectedDren}/${selectedCisco}/`
+        );
+      } catch (refreshError) {
+        console.error("Actualisation des villages impossible :", refreshError);
+      }
+
+      const createdVillage = (Array.isArray(villageRows) ? villageRows : []).find(
+        (v: any) =>
+          String(v.name || "").trim().toUpperCase() === normalizedVillageName &&
+          Math.abs(Number(v.latitude) - geoCoords.lat) < 0.0000001 &&
+          Math.abs(Number(v.longitude) - geoCoords.lng) < 0.0000001
+      );
+
+      if (!createdVillage || !createdVillage.id) {
+        toast.warning(
+          "Village enregistré, mais récupération de son marqueur impossible. Réactualisez les données."
+        );
+        return;
+      }
+
+      const villageIconHtml = getEtablissementIconHtml(
+        "village",
+        VILLAGE_CONFIG.aireColor,
+        18,
+      );
+
+      const icon = L.divIcon({
+        className: "custom-icon",
+        iconSize: [18, 18],
+        html: `<span class="marker-glyph" data-base-size="18">${villageIconHtml}</span><span class="label-village" style="font-size:${showMarkerNamesRef.current ? "11px" : "0px"};position:absolute;top:10px;left:18px;white-space:nowrap;background:rgba(255,255,255,.88);padding:1px 4px;border-radius:3px;color:#111;">${createdVillage.name || "Village"}</span>`,
+      });
+
+      // Éviter un doublon si le marqueur existe déjà.
+      villageLayerRef.current.eachLayer((layer: any) => {
+        const props = layer?.options?.properties;
+        if (
+          props &&
+          String(props.id) === String(createdVillage.id)
+        ) {
+          villageLayerRef.current.removeLayer(layer);
+        }
+      });
+
+      const marker = L.marker(
+        [Number(createdVillage.latitude), Number(createdVillage.longitude)],
+        {
+          icon,
+          draggable: false,
+          properties: createdVillage,
+        } as any
+      );
+
+      marker.on("add", () => {
+        applySigMarkerZoom(
+          marker.getElement(),
+          mapRef.current?.getZoom() ?? 6,
+          showMarkerNamesRef.current,
+        );
+      });
+
+      marker.on("mouseover", () =>
+        showTooltip(
+          marker,
+          createVillageTooltip(createdVillage, {
+            iconHtml: villageIconHtml,
+          }),
+        ),
+      );
+
+      marker.on("mouseout", () => hideTooltip(marker));
+
+      marker.on("click", () => {
+        measureMarkerClickRef.current({
+          latLng: marker.getLatLng(),
+          name: String(createdVillage.name || "Village"),
+        });
+      });
+
+      marker.on("dragstart", onDragMarkerStart);
+      marker.on("dragend", onDragVillageEnd);
+
+      // Ajouter le marqueur à la couche officielle des villages.
+      villageLayerRef.current.addLayer(marker);
+
+      setSearchItems((prev) => [
+        ...prev.filter(
+          (item) => String(item.id) !== String(createdVillage.id)
+        ),
+        {
+          latLng: [
+            Number(createdVillage.latitude),
+            Number(createdVillage.longitude),
+          ],
+          id: createdVillage.id,
+          name: createdVillage.name,
+        },
+      ]);
+
+      applyDraggableState();
     } catch (err: any) {
       toast.error(err?.message || "Erreur lors de la géolocalisation");
     }
@@ -3021,7 +3289,7 @@ const SIG = () => {
 <header className="z-30 shrink-0 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 shadow-sm">
   <div className="mx-auto max-w-none px-4 py-3">
     {/* Première ligne : identité du module */}
-    <div className="flex items-center gap-3">
+    <div className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-2 shrink-0">
         <img
           src={logoMen}
@@ -3042,6 +3310,24 @@ const SIG = () => {
         <p className="text-xs text-muted-foreground">
           Ministère de l'Éducation Nationale · Gestion et consultation des données géographiques
         </p>
+      </div>
+      <div className="shrink-0">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!canExport || !hasAppliedFilter}
+          onClick={() => {
+            if (collectActiveMarkers().total === 0) {
+              toast.error("activez au moins un groupe de marqueurs pour établissement et/ou village");
+              return;
+            }
+            setShowDownloadModal(true);
+          }}
+        >
+          <Download className="mr-2 h-4 w-4" />
+          Télécharger
+        </Button>
       </div>
     </div>
 
@@ -3292,7 +3578,7 @@ const SIG = () => {
             )}
 
             {/* Récapitulatif */}
-            {selectedDren > 0 && stats.total > 0 && (
+            {hasAppliedFilter && selectedDren > 0 && stats.total > 0 && (
               <div className="bg-background/70 backdrop-blur-xl border rounded-2xl shadow-lg overflow-hidden">
                 <div
                   className={`flex items-center justify-between px-4 py-3 border-b transition-colors ${sigActionLocked ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover:bg-muted/50"}`}
@@ -3694,7 +3980,7 @@ const SIG = () => {
                     size="sm"
                     variant="outline"
                     onClick={exportEtabNonPointeCSV}
-                    disabled={reportEtabNonPointe.length === 0}
+                    disabled={!canExport || reportEtabNonPointe.length === 0}
                   >
                     <Download className="h-4 w-4 mr-1.5" />
                     Exporter CSV
@@ -4000,7 +4286,7 @@ const SIG = () => {
           </DialogContent>
         </Dialog>
 
-        <Dialog open={showDownloadModal} onOpenChange={setShowDownloadModal}>
+        <Dialog open={canExport && showDownloadModal} onOpenChange={setShowDownloadModal}>
           <DialogContent className="w-[calc(100vw-2rem)] max-w-lg max-h-[85vh] overflow-y-auto z-[10000]">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-3">
@@ -4219,6 +4505,7 @@ const SIG = () => {
                   value={selectedDren === 0 ? "" : String(selectedDren)}
                   onValueChange={(value) => {
                     const dren = Number(value);
+                    setHasAppliedFilter(false);
                     setSelectedDren(dren);
                     setSelectedCisco(0);
                   }}
@@ -4240,7 +4527,10 @@ const SIG = () => {
                 <Label className="font-semibold">CISCO</Label>
                 <Select
                   value={selectedCisco === 0 ? "" : String(selectedCisco)}
-                  onValueChange={(value) => setSelectedCisco(Number(value))}
+                  onValueChange={(value) => {
+                    setHasAppliedFilter(false);
+                    setSelectedCisco(Number(value));
+                  }}
                   disabled={sigActionLocked || selectedDren === 0 || ciscos.length === 0}
                 >
                   <SelectTrigger>
