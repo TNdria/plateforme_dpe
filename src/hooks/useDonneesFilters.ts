@@ -8,10 +8,9 @@ interface Commune {
 }
 
 /**
- * Périmètre initial des filtres du module Données.
- * `dren`/`cisco` sont les valeurs par défaut (celles du profil connecté) ;
- * `drenLocked`/`ciscoLocked` restreindraient les listes à ce périmètre —
- * le module Données les passe à `false` : tous les champs sont modifiables.
+ * Valeurs initiales des filtres du module Données.
+ * La DREN/CISCO du profil connecté sont sélectionnées par défaut,
+ * mais les filtres restent modifiables dans l'interface.
  */
 export interface DonneesFilterScope {
   dren: string;
@@ -54,10 +53,8 @@ export const useDonneesFilters = (scope: DonneesFilterScope = NATIONAL_FILTER_SC
   const [selectedSecteur, setSelectedSecteur] = useState<string>('2');
   const [loadingFilters, setLoadingFilters] = useState(false);
 
-  // Initialise (ou réinitialise après connexion / déconnexion) les listes et
-  // les sélections sur le périmètre autorisé. Les listes DREN/CISCO sont
-  // elles-mêmes restreintes au périmètre : on ne peut pas choisir une valeur
-  // hors autorisation depuis l'interface.
+  // Initialise les sélections sur la zone du profil connecté, tout en
+  // chargeant les listes complètes pour permettre de choisir une autre zone.
   useEffect(() => {
     let cancelled = false;
 
@@ -75,22 +72,13 @@ export const useDonneesFilters = (scope: DonneesFilterScope = NATIONAL_FILTER_SC
         const drenRows = await dashboardApi.getDrens();
         if (cancelled) return;
         const allDrens = dedupeByKey(drenRows, (d) => String(d.CODE_DREN));
-        setDrens(
-          scope.drenLocked
-            ? allDrens.filter((d) => String(d.CODE_DREN) === scope.dren)
-            : allDrens,
-        );
+        setDrens(allDrens);
 
         if (scope.dren === '0') return;
 
         const ciscoRows = await dashboardApi.getCiscos(Number(scope.dren));
         if (cancelled) return;
-        const allCiscos = dedupeByKey(ciscoRows, (c) => String(c.CODE_CISCO));
-        setCiscos(
-          scope.ciscoLocked
-            ? allCiscos.filter((c) => String(c.CODE_CISCO) === scope.cisco)
-            : allCiscos,
-        );
+        setCiscos(dedupeByKey(ciscoRows, (c) => String(c.CODE_CISCO)));
 
         // Périmètre CISCO : charge directement ZAP/communes pour permettre la
         // descente sans sélection manuelle supplémentaire.
@@ -128,16 +116,16 @@ export const useDonneesFilters = (scope: DonneesFilterScope = NATIONAL_FILTER_SC
     setZaps([]);
     setCommunes([]);
 
-    try {
-      setLoadingFilters(true);
-      // DREN « toutes » : on recharge la liste nationale des CISCO pour que
-      // le champ CISCO reste utilisable (visiteur non connecté notamment).
-      const data = await dashboardApi.getCiscos(Number(value));
-      setCiscos(dedupeByKey(data, (c) => String(c.CODE_CISCO)));
-    } catch (err) {
-      toast.error('Erreur lors du chargement des CISCOs');
-    } finally {
-      setLoadingFilters(false);
+    if (value !== '0') {
+      try {
+        setLoadingFilters(true);
+        const data = await dashboardApi.getCiscos(Number(value));
+        setCiscos(dedupeByKey(data, (c) => String(c.CODE_CISCO)));
+      } catch (err) {
+        toast.error('Erreur lors du chargement des CISCOs');
+      } finally {
+        setLoadingFilters(false);
+      }
     }
   };
 
@@ -177,52 +165,6 @@ export const useDonneesFilters = (scope: DonneesFilterScope = NATIONAL_FILTER_SC
     setSelectedZap(value);
   };
 
-  // Listes chargées à la demande : sans DREN / CISCO sélectionnée, les champs
-  // restent utilisables en invité au lieu d'être verrouillés.
-  const ensureCiscos = async () => {
-    if (ciscos.length > 0) return;
-    try {
-      setLoadingFilters(true);
-      // `selectedDren` à "0" charge toutes les CISCO (vue nationale).
-      const rows = await dashboardApi.getCiscos(Number(selectedDren));
-      setCiscos(dedupeByKey(rows, (c) => String(c.CODE_CISCO)));
-    } catch (err) {
-      toast.error('Erreur lors du chargement des CISCOs');
-    } finally {
-      setLoadingFilters(false);
-    }
-  };
-
-  const ensureZaps = async () => {
-    if (zaps.length > 0) return;
-    try {
-      setLoadingFilters(true);
-      const rows = await donneesApi.getZaps(Number(selectedDren), Number(selectedCisco), 0);
-      setZaps(dedupeByKey(rows, (z) => String(z.CODE_ZAP)));
-    } catch (err) {
-      toast.error('Erreur lors du chargement des ZAP');
-    } finally {
-      setLoadingFilters(false);
-    }
-  };
-
-  const ensureCommunes = async () => {
-    if (communes.length > 0) return;
-    try {
-      setLoadingFilters(true);
-      const rows = await donneesApi.getCommunes(
-        Number(selectedDren),
-        Number(selectedCisco),
-        0,
-      );
-      setCommunes(dedupeByKey(rows, (c) => String(c.CODE_COMMUNE)));
-    } catch (err) {
-      toast.error('Erreur lors du chargement des communes');
-    } finally {
-      setLoadingFilters(false);
-    }
-  };
-
   return {
     drens,
     ciscos,
@@ -237,9 +179,6 @@ export const useDonneesFilters = (scope: DonneesFilterScope = NATIONAL_FILTER_SC
     handleDrenChange,
     handleCiscoChange,
     handleZapChange,
-    ensureCiscos,
-    ensureZaps,
-    ensureCommunes,
     setSelectedZap,
     setSelectedCommune,
     setSelectedSecteur,

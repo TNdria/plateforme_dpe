@@ -121,15 +121,12 @@ interface DataTableProps {
   columns: Column[];
   title: string;
   exportFilename?: string;
-  /** Autorise le téléchargement (masqué/désactivé pour un visiteur non connecté). */
-  canExport?: boolean;
-  /** Revérifie côté serveur le périmètre chargé avant chaque export. */
-  authorizeExport?: () => Promise<boolean>;
   pageSize?: number;
   headerClassName?: string;
   pageSizeOptions?: number[];
   hasAppliedFilter?: boolean;
   hasSelectedDren?: boolean;
+  canExport?: boolean;
   /**
    * Hauteur maximale de la zone de défilement du tableau (lignes). Doit être
    * une valeur bornée (px, vh, ...) — sans cela le conteneur grandit avec le
@@ -149,13 +146,12 @@ const DataTable = ({
   columns,
   title,
   exportFilename = "export.csv",
-  canExport = true,
-  authorizeExport,
   pageSize = 10,
   headerClassName,
   pageSizeOptions = [10, 25, 50, 100],
   hasAppliedFilter = false,
   hasSelectedDren = false,
+  canExport = true,
   maxHeight = "65vh",
   stickyFirstColumn = true,
   stickyHeader = true,
@@ -165,7 +161,6 @@ const DataTable = ({
   const [rowsPerPage, setRowsPerPage] = useState(pageSize);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportFormat, setExportFormat] = useState<"csv" | "xlsx">("xlsx");
-  const [authorizingExport, setAuthorizingExport] = useState(false);
   // Affiche/masque les bordures de grille du tableau (lignes + colonnes),
   // utile pour bien distinguer les colonnes lorsqu'elles sont nombreuses.
   const [showGrid, setShowGrid] = useState(false);
@@ -221,26 +216,10 @@ const DataTable = ({
     return `${base}.${format}`;
   };
 
-  const handleExport = async (format: "csv" | "xlsx") => {
-    if (!canExport) {
-      toast.error("Connectez-vous pour télécharger les données.");
-      return;
-    }
+  const handleExport = (format: "csv" | "xlsx") => {
     if (filteredData.length === 0) {
       toast.error("Aucune donnée à exporter");
       return;
-    }
-    if (authorizingExport) return;
-    if (authorizeExport) {
-      setAuthorizingExport(true);
-      try {
-        if (!await authorizeExport()) {
-          toast.error("Téléchargement non autorisé pour ce périmètre.");
-          return;
-        }
-      } finally {
-        setAuthorizingExport(false);
-      }
     }
 
     const headers = columns.map((c) => formatColumnLabel(c.label));
@@ -322,18 +301,14 @@ const DataTable = ({
             variant="outline"
             size="sm"
             onClick={() => {
-              if (!canExport) {
-                toast.error("Connectez-vous pour télécharger les données.");
-                return;
-              }
+              if (!canExport) return;
               if (filteredData.length === 0) {
                 toast.error("Aucune donnée à exporter");
                 return;
               }
               setShowExportModal(true);
             }}
-            disabled={filteredData.length === 0 || !canExport}
-            title={canExport ? "Exporter le tableau" : "Connectez-vous pour télécharger les données"}
+            disabled={!canExport || filteredData.length === 0}
           >
             <Download className="w-4 h-4 mr-2" />
             Exporter Excel
@@ -430,7 +405,16 @@ const DataTable = ({
         </Table>
       </div>
 
-      <Dialog open={showExportModal} onOpenChange={setShowExportModal}>
+      <Dialog
+        open={canExport && showExportModal}
+        onOpenChange={(open) => {
+          if (!canExport) {
+            setShowExportModal(false);
+            return;
+          }
+          setShowExportModal(open);
+        }}
+      >
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
@@ -480,9 +464,9 @@ const DataTable = ({
             <Button variant="ghost" onClick={() => setShowExportModal(false)}>
               Annuler
             </Button>
-            <Button disabled={authorizingExport} onClick={() => handleExport(exportFormat)}>
+            <Button onClick={() => handleExport(exportFormat)}>
               <Download className="mr-2 h-4 w-4" />
-              {authorizingExport ? "Vérification…" : "Exporter"}
+              Exporter
             </Button>
           </div>
         </DialogContent>

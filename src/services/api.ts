@@ -260,6 +260,82 @@ const RECENT_ACTIONS = new Set([
   'getDataLycee',
 ]);
 
+const DONNEES_DJANGO_TIMEOUT_MS = 8_000;
+
+// Cache mémoire du module Données : TTL de 10 minutes et déduplication.
+const DONNEES_CACHE_TTL_MS = 10 * 60 * 1000;
+const DONNEES_CACHE_MAX_ENTRIES = 100;
+
+const donneesCache = new Map<string, { expiresAt: number; data: unknown }>();
+const donneesInFlight = new Map<string, Promise<unknown>>();
+
+let donneesCacheGeneration = 0;
+let donneesCacheUser = "anonymous";
+
+function fetchDonneesCached<T>(key: string, loader: () => Promise<T>): Promise<T> {
+  const cached = donneesCache.get(key);
+
+  if (cached && cached.expiresAt > Date.now()) {
+    return Promise.resolve(cached.data as T);
+  }
+
+  if (cached) donneesCache.delete(key);
+
+  const pending = donneesInFlight.get(key);
+  if (pending) return pending as Promise<T>;
+
+  const generation = donneesCacheGeneration;
+
+  const request = loader()
+    .then((data) => {
+      if (generation !== donneesCacheGeneration) return data;
+
+      if (donneesCache.size >= DONNEES_CACHE_MAX_ENTRIES) {
+        const oldestKey = donneesCache.keys().next().value;
+        if (oldestKey !== undefined) donneesCache.delete(oldestKey);
+      }
+
+      donneesCache.set(key, {
+        data,
+        expiresAt: Date.now() + DONNEES_CACHE_TTL_MS,
+      });
+
+      return data;
+    })
+    .finally(() => {
+      if (donneesInFlight.get(key) === request) {
+        donneesInFlight.delete(key);
+      }
+    });
+
+  donneesInFlight.set(key, request);
+  return request;
+}
+
+/** Invalide le cache et les requêtes en cours du module Données. */
+export function clearDonneesCache(): void {
+  donneesCacheGeneration += 1;
+  donneesCache.clear();
+  donneesInFlight.clear();
+}
+
+/** Change l'identité propriétaire du cache Données. */
+export function setDonneesCacheUser(username: string | null): void {
+  const nextUser = username?.trim().toLowerCase() || "anonymous";
+
+  if (nextUser === donneesCacheUser) return;
+
+  donneesCacheUser = nextUser;
+  clearDonneesCache();
+}
+
+function donneesCacheKey(
+  action: string,
+  params: Record<string, string | number> = {},
+): string {
+  return `donnees:${donneesCacheUser}:${action}:${JSON.stringify(params)}`;
+}
+
 async function fetchRecentEndpoint<T>(
   action: string,
   params: Record<string, string | number>,
@@ -269,16 +345,29 @@ async function fetchRecentEndpoint<T>(
   const query = new URLSearchParams({ action });
   Object.entries(params).forEach(([key, value]) => query.append(key, String(value)));
 
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(
+    () => controller.abort(),
+    DONNEES_DJANGO_TIMEOUT_MS,
+  );
+
   try {
-    const response = await fetch(`/api/donnees?${query.toString()}`);
+    const response = await fetch(`/api/donnees?${query.toString()}`, {
+      signal: controller.signal,
+    });
     if (!response.ok) {
       console.warn(`/api/donnees a répondu ${response.status} pour ${action}; repli sur Supabase.`);
       return null;
     }
     return (await response.json()) as T;
   } catch (error) {
-    console.warn(`/api/donnees est indisponible pour ${action}; repli sur Supabase.`, error);
+    console.warn(
+      `/api/donnees est indisponible ou trop lent pour ${action}; repli sur Supabase.`,
+      error,
+    );
     return null;
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 }
 
@@ -812,34 +901,37 @@ export const datavizApi = {
 };
 // ==================== DONNEES API - DJANGO DIRECT ====================
 export const donneesApi = {
-  getDrens: () => fetchDB<Dren[]>('getDrens'),
+  getDrens: () =>
+    fetchDonneesCached(donneesCacheKey('getDrens'), () => fetchDB<Dren[]>('getDrens')),
 
-  getCiscos: (codeDren: number) =>
-    fetchDB<Cisco[]>('getCiscos', {
-      code_dren: codeDren,
-    }),
+  getCiscos: (codeDren: number) => {
+    const params = { code_dren: codeDren };
+    return fetchDonneesCached(donneesCacheKey('getCiscos', params), () =>
+      fetchDB<Cisco[]>('getCiscos', params),
+    );
+  },
 
   getZaps: (
     codeDren: number,
     codeCisco: number,
     codeCommune: number = 0
-  ) =>
-    fetchDB<Zap[]>('getZaps', {
-      code_dren: codeDren,
-      code_cisco: codeCisco,
-      code_commune: codeCommune,
-    }),
+  ) => {
+    const params = { code_dren: codeDren, code_cisco: codeCisco, code_commune: codeCommune };
+    return fetchDonneesCached(donneesCacheKey('getZaps', params), () =>
+      fetchDB<Zap[]>('getZaps', params),
+    );
+  },
 
   getCommunes: (
     codeDren: number,
     codeCisco: number,
     codeZap: number = 0
-  ) =>
-    fetchDB<COMMUNE[]>('getCommunes', {
-      code_dren: codeDren,
-      code_cisco: codeCisco,
-      code_zap: codeZap,
-    }),
+  ) => {
+    const params = { code_dren: codeDren, code_cisco: codeCisco, code_zap: codeZap };
+    return fetchDonneesCached(donneesCacheKey('getCommunes', params), () =>
+      fetchDB<COMMUNE[]>('getCommunes', params),
+    );
+  },
 
   getEtabN0: (
     codeDren: number,
@@ -849,7 +941,12 @@ export const donneesApi = {
     secteur: number = 2,
     annee: number | string = DEFAULT_SCHOOL_YEAR
   ) =>
-    fetchDonneesEtab<any[]>(
+    fetchDonneesCached(
+      donneesCacheKey('getDataPrescolaire', {
+        endpoint: `/donnees/dataPrescolaire/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${secteur}?annee=${annee}`,
+      }),
+      () =>
+        fetchDonneesEtab<any[]>(
       `/donnees/dataPrescolaire/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${secteur}?annee=${annee}`,
       'getDataPrescolaire',
       {
@@ -861,6 +958,7 @@ export const donneesApi = {
         annee,
       },
     ),
+    ),
 
   getEtabN1: (
     codeDren: number,
@@ -870,7 +968,12 @@ export const donneesApi = {
     secteur: number = 2,
     annee: number | string = DEFAULT_SCHOOL_YEAR
   ) =>
-    fetchDonneesEtab<any[]>(
+    fetchDonneesCached(
+      donneesCacheKey('getDataPrimaire', {
+        endpoint: `/donnees/dataPrimaire/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${secteur}?annee=${annee}`,
+      }),
+      () =>
+        fetchDonneesEtab<any[]>(
       `/donnees/dataPrimaire/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${secteur}?annee=${annee}`,
       'getDataPrimaire',
       {
@@ -882,6 +985,7 @@ export const donneesApi = {
         annee,
       },
     ),
+    ),
 
   getEtabN2: (
     codeDren: number,
@@ -891,7 +995,12 @@ export const donneesApi = {
     secteur: number = 2,
     annee: number | string = DEFAULT_SCHOOL_YEAR
   ) =>
-    fetchDonneesEtab<any[]>(
+    fetchDonneesCached(
+      donneesCacheKey('getDataCollege', {
+        endpoint: `/donnees/dataCollege/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${secteur}?annee=${annee}`,
+      }),
+      () =>
+        fetchDonneesEtab<any[]>(
       `/donnees/dataCollege/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${secteur}?annee=${annee}`,
       'getDataCollege',
       {
@@ -903,6 +1012,7 @@ export const donneesApi = {
         annee,
       },
     ),
+    ),
 
   getEtabN3: (
     codeDren: number,
@@ -912,7 +1022,12 @@ export const donneesApi = {
     secteur: number = 2,
     annee: number | string = DEFAULT_SCHOOL_YEAR
   ) =>
-    fetchDonneesEtab<any[]>(
+    fetchDonneesCached(
+      donneesCacheKey('getDataLycee', {
+        endpoint: `/donnees/dataLycee/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${secteur}?annee=${annee}`,
+      }),
+      () =>
+        fetchDonneesEtab<any[]>(
       `/donnees/dataLycee/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${secteur}?annee=${annee}`,
       'getDataLycee',
       {
@@ -924,6 +1039,7 @@ export const donneesApi = {
         annee,
       },
     ),
+    ),
 
   getListeEtablissements: (
     codeDren: number,
@@ -934,7 +1050,12 @@ export const donneesApi = {
     secteur: number,
     annee: number = DEFAULT_SCHOOL_YEAR
   ) =>
-    fetchDonneesEtab<any[]>(
+    fetchDonneesCached(
+      donneesCacheKey('getListeEtablissements', {
+        endpoint: `/donnees/listeEtablissements/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${niveau}/${secteur}?annee=${annee}`,
+      }),
+      () =>
+        fetchDonneesEtab<any[]>(
       `/donnees/listeEtablissements/${codeDren}/${codeCisco}/${codeCommune}/${codeZap}/${niveau}/${secteur}?annee=${annee}`,
       'getListeEtablissements',
       {
@@ -946,6 +1067,7 @@ export const donneesApi = {
         secteur,
         annee,
       }
+    ),
     ),
 };
 

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { notify } from "./NotificationsContext";
+import { clearDonneesCache, setDonneesCacheUser } from "@/services/api";
 
 interface User {
   username: string;
@@ -103,6 +104,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         return { success: false, error: "Nom d'utilisateur et mot de passe requis" };
       }
 
+      clearDonneesCache();
+
       const supabaseUrl = getSupabaseUrl();
       if (!supabaseUrl) {
         return { success: false, error: "Configuration Supabase manquante (VITE_SUPABASE_URL)." };
@@ -165,6 +168,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         is_superuser: result.user.is_superuser,
       };
 
+      // Isoler les données mises en cache pour l'utilisateur connecté.
+      clearDonneesCache();
+      setDonneesCacheUser(userData.username);
+
       // Stockage session-only pour l'UI de cet onglet (pas de persistance long terme)
       sessionStorage.setItem("dpe_user", JSON.stringify(userData));
       setUser(userData);
@@ -191,6 +198,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const logout = async () => {
     const name = user?.first_name || user?.username;
+
+    clearDonneesCache();
+    setDonneesCacheUser(null);
 
     try {
       const csrfResponse = await fetch(`${DJANGO_BASE_URL}/sig/csrf/`, {

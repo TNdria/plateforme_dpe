@@ -49,13 +49,16 @@ export const resolveDonneesScope = (
   const dren = positive(user?.dren);
   const cisco = positive(user?.cisco);
 
-  // Un administrateur garde la vue nationale et des filtres libres.
-  const drenLocked = !isAdmin && dren > 0;
-  const ciscoLocked = !isAdmin && cisco > 0;
+  // Les rattachements servent aux valeurs initiales, sans verrouiller les filtres.
+  const drenLocked = false;
+  const ciscoLocked = false;
 
-  const level: DonneesScopeLevel = ciscoLocked ? "cisco" : drenLocked ? "dren" : "national";
-  const defaultDren = drenLocked ? String(dren) : "0";
-  const defaultCisco = ciscoLocked ? String(cisco) : "0";
+  const level: DonneesScopeLevel =
+    !isAdmin && cisco > 0 ? "cisco" :
+    !isAdmin && dren > 0 ? "dren" :
+    "national";
+  const defaultDren = !isAdmin && dren > 0 ? String(dren) : "0";
+  const defaultCisco = !isAdmin && cisco > 0 ? String(cisco) : "0";
 
   return {
     level,
