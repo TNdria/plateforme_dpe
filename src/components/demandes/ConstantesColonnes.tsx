@@ -193,7 +193,7 @@ export const FICHE_NIVEAU = {
     duNouveau: "du nouveau collège",
     auNouveau: "au nouveau collège",
     article: "Le", aireNom: "écoles primaires (EPP)",
-    aireEffLabel: "Effectif de T5",
+    aireEffLabel: "Effectif de CM2 (T5)",
     aireNomCol: "Nom de l'EPP (Privé et Public)",
   },
   lycee: {
@@ -203,7 +203,7 @@ export const FICHE_NIVEAU = {
     duNouveau: "du nouveau lycée",
     auNouveau: "au nouveau lycée",
     article: "Le", aireNom: "collèges",
-    aireEffLabel: "Effectif de T9",
+    aireEffLabel: "Effectif de 3ème",
     aireNomCol: "Nom de l'établissement (Privé et Public)",
   },
 };

@@ -518,13 +518,13 @@ export const genererFicheTechnique = (demande, carteBase64 = null, analyseValide
 
     if (modePersonnel === "detail") {
       if (nbDiplomes === 0) diplomeTxt = `, dont aucun n'est diplômé de licence ou plus`;
-      else if (nbDiplomes / nbEnseignants >= 0.5) diplomeTxt = `, majoritairement diplômés de licence ou plus`;
+      else if (nbDiplomes / nbEnseignants >= 0.5) diplomeTxt = `, dont`;
       else diplomeTxt = `, dont <strong>${nbDiplomes}</strong> diplômé(s) de licence ou plus`;
     }
 
     const etatTxt = nbPayesEtat === 0
       ? `, mais <strong>aucun enseignant n'est payé par l'État</strong>`
-      : `, et <strong>${nbPayesEtat}</strong> sont payé(s) par l'État`;
+      : ` <strong>${nbPayesEtat}</strong> sont payé(s) par l'État`;
 
     c4 = `Le personnel enseignant ${estRegularisation ? "est" : "prévu est"} composé de <strong>${nbEnseignants}</strong> agent(s)` + diplomeTxt + etatTxt + `.`;
   }

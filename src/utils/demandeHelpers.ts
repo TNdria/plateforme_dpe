@@ -1196,21 +1196,38 @@ export const getPointsNouvelleCreation = (demande) => {
 
 // ============================================================
 // ✅ FILTRAGE VORONOÏ POUR LE TABLEAU (NOUVELLE CRÉATION + RÉGULARISATION)
+// Même logique que la carte (DemandeLocalisationMap) :
+//  - sources : aire de la demande + points d'aire des écoles voisines
+//  - dédoublonnage par position (les points de la demande sont prioritaires)
+//  - voisins : même niveau, dans le rayon de la carte, hors établissement lui-même
+//  - attribution au centre le plus proche ; on garde ceux du futur établissement
+//    situés dans son rayon réglementaire
 // ============================================================
 
-/**
- * Filtre l'aire de recrutement selon la cellule de Voronoï de l'établissement
- * (nouvelle création ou régularisation) et son rayon réglementaire.
- */
+const _memePosition = (a, b) =>
+  Math.abs(a[0] - b[0]) < 0.0001 && Math.abs(a[1] - b[1]) < 0.0001;
+
+// Position d'un point d'aire (identique à positionPointAire de la carte)
+const _positionPointAire = (a, niveauKey) => {
+  let pos = null;
+  try { pos = getPosition(normaliserAireItem(a, niveauKey)); } catch (e) { pos = null; }
+  if (pos) return pos;
+  try { pos = getPosition(a); } catch (e) { pos = null; }
+  if (pos) return pos;
+  const lat = toNumber(a?.latitude ?? a?.lat);
+  const lng = toNumber(a?.longitude ?? a?.lng ?? a?.lon);
+  return lat !== null && lng !== null ? [lat, lng] : null;
+};
+
 export const filtrerAireRecrutementVoronoi = (
   demande,
   aireRecrutement,
   etablissementsProches = []
 ) => {
-  if (!demande || !Array.isArray(aireRecrutement) || aireRecrutement.length === 0) {
-    return Array.isArray(aireRecrutement) ? aireRecrutement : [];
-  }
+  const aireBase = Array.isArray(aireRecrutement) ? aireRecrutement : [];
+  if (!demande) return aireBase;
 
+  // --- Position du futur établissement (zone proposée prioritaire) ---
   const zoneProposee = getZoneProposee(demande);
   const positionDemande = getPosition(demande);
   const positionZone = (() => {
@@ -1219,13 +1236,13 @@ export const filtrerAireRecrutementVoronoi = (
     return zoneProposee && la !== null && lo !== null ? [la, lo] : null;
   })();
   const futurePos = positionZone || positionDemande;
-  if (!futurePos) return aireRecrutement;
+  if (!futurePos) return aireBase;
 
   const niveauKey = niveauToKey(demande?.niveau_etab || demande?.niveau);
   const rayonCarte = getRayonCarteKm(niveauKey);
   const rayonNormeKm = getRayonRecrutementKm(niveauKey);
-  const rayonConcurrentsKm = Math.max(rayonCarte, rayonNormeKm * 2);
 
+  // --- Établissements voisins (même sélection que la carte) ---
   const prochesSource =
     Array.isArray(etablissementsProches) && etablissementsProches.length > 0
       ? etablissementsProches
@@ -1238,23 +1255,18 @@ export const filtrerAireRecrutementVoronoi = (
     ? nearbyFiltered
     : prochesSource.filter((item) => !normaliserNiveauItem(item));
 
-  const concurrents = candidatsProximite
-    .filter((item) => estDansRayonAnalyse(item, futurePos, rayonConcurrentsKm))
-    .map((item) => getPosition(item))
-    .filter(Boolean)
-    // En régularisation, exclure l'établissement lui-même s'il figure dans les proches
-    .filter(
-      (pos) =>
-        !(
-          Math.abs(pos[0] - futurePos[0]) < 0.0001 &&
-          Math.abs(pos[1] - futurePos[1]) < 0.0001
-        )
-    );
+  const voisins = candidatsProximite
+    .filter((item) => estDansRayonAnalyse(item, futurePos, rayonCarte))
+    .map((item) => ({ item, position: getPosition(item) }))
+    .filter((x) => Boolean(x.position))
+    .filter(({ position }) => !_memePosition(position, futurePos));
 
-  const centres = [futurePos, ...concurrents];
+  // --- Centres : index 0 = futur établissement ---
+  const centres = [futurePos, ...voisins.map((v) => v.position)];
+
   const latRef = centres.reduce((s, c) => s + c[0], 0) / centres.length;
   const kmParDegLng = 111.320 * Math.cos((latRef * Math.PI) / 180);
-  if (!kmParDegLng) return aireRecrutement;
+  if (!kmParDegLng) return aireBase;
 
   const KM_PAR_DEG_LAT = 110.574;
   const lat0 = futurePos[0];
@@ -1263,34 +1275,48 @@ export const filtrerAireRecrutementVoronoi = (
     x: (p[1] - lng0) * kmParDegLng,
     y: (p[0] - lat0) * KM_PAR_DEG_LAT,
   });
+  const centresXY = centres.map(versXY);
 
-  const centresXY = centres.map(versXY); // index 0 = établissement de la demande
+  // --- Candidats : aire de la demande + aires des écoles voisines ---
+  const candidats = [];
+  const dejaVus = new Set();
+  const cle = (pos) => `${pos[0].toFixed(5)}|${pos[1].toFixed(5)}`;
 
-  return aireRecrutement.filter((item) => {
+  // 1) Points de l'aire de la demande (prioritaires, items d'origine conservés)
+  aireBase.forEach((item) => {
     const norm = normaliserAireItem(item, niveauKey);
     const pos = getPosition(norm) || getPosition(item);
-    if (!pos) return false;
+    if (!pos) return;
+    if (_memePosition(pos, futurePos)) return;
+    const k = cle(pos);
+    if (dejaVus.has(k)) return;
+    dejaVus.add(k);
+    candidats.push({ item, pos, depuisVoisin: false });
+  });
 
-    // Exclure le point exact de l'établissement concerné
-    if (
-      Math.abs(pos[0] - futurePos[0]) < 0.0001 &&
-      Math.abs(pos[1] - futurePos[1]) < 0.0001
-    ) {
-      return false;
-    }
+  // 2) Points de l'aire des écoles voisines (affichés sur la carte)
+  voisins.forEach(({ item: voisin }) => {
+    const liste = Array.isArray(voisin?.aire_recrutement) ? voisin.aire_recrutement : [];
+    liste.forEach((a) => {
+      const pos = _positionPointAire(a, niveauKey);
+      if (!pos) return;
+      if (_memePosition(pos, futurePos)) return;
+      const k = cle(pos);
+      if (dejaVus.has(k)) return;
+      dejaVus.add(k);
 
-    // Si l'API fournit distance_proche < distance_future, un autre établissement est plus proche
-    const dFuturApi = toNumber(item?.distance_future ?? norm?.distance_future);
-    const dProcheApi = toNumber(item?.distance_proche ?? norm?.distance_proche);
-    if (
-      dFuturApi !== null &&
-      dProcheApi !== null &&
-      dProcheApi > 0 &&
-      dProcheApi + 0.01 < dFuturApi
-    ) {
-      return false;
-    }
+      const norm = normaliserAireItem(
+        { ...a, latitude: pos[0], longitude: pos[1], _source: "aire_voisin" },
+        niveauKey
+      );
+      candidats.push({ item: norm, pos, depuisVoisin: true });
+    });
+  });
 
+  // --- Attribution Voronoï + rayon réglementaire ---
+  const resultat = [];
+
+  candidats.forEach(({ item, pos, depuisVoisin }) => {
     const q = versXY(pos);
     let best = 0;
     let bd = Infinity;
@@ -1302,6 +1328,26 @@ export const filtrerAireRecrutementVoronoi = (
       }
     });
 
-    return best === 0 && bd <= rayonNormeKm + 0.05;
+    if (best !== 0 || bd > rayonNormeKm + 0.05) return;
+
+    const distanceCalculee = Math.round(bd * 100) / 100;
+    const distanceApi = toNumber(item?.distance_future ?? item?.distance_km ?? item?.distance);
+
+    resultat.push({
+      ...item,
+      latitude: item?.latitude ?? pos[0],
+      longitude: item?.longitude ?? pos[1],
+      // Pour les points issus des écoles voisines, la distance de l'API
+      // est relative à l'autre école : on recalcule par rapport au futur établissement.
+      distance_future:
+        depuisVoisin || distanceApi === null ? distanceCalculee : item.distance_future ?? distanceApi,
+    });
   });
+
+  resultat.sort(
+    (a, b) =>
+      (toNumber(a?.distance_future) ?? Infinity) - (toNumber(b?.distance_future) ?? Infinity)
+  );
+
+  return resultat;
 };
