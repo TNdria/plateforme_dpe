@@ -557,7 +557,7 @@ const Home = () => {
                   color: "from-teal-500 to-cyan-500",
                 },
                 {
-                  title: "TDB École",
+                  title: "TDB Établissement scolaire",
                   path: "/tdb-ecole",
                   icon: School,
                   color: "from-pink-500 to-rose-500",
