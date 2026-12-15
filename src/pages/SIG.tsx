@@ -532,6 +532,12 @@ const SIG = () => {
   const [ciscos, setCiscos] = useState<Cisco[]>([]);
   const [selectedDren, setSelectedDren] = useState<number>(0);
   const [selectedCisco, setSelectedCisco] = useState<number>(0);
+  const [appliedFilter, setAppliedFilter] = useState<{ dren: number; cisco: number } | null>(null);
+  const appliedFilterRef = useRef<{ dren: number; cisco: number } | null>(null);
+  const [pendingHeaderAction, setPendingHeaderAction] = useState<SigHeaderAction | null>(null);
+  const [showScopeConfirmation, setShowScopeConfirmation] = useState(false);
+  const pendingHeaderActionRef = useRef<SigHeaderAction | null>(null);
+  const headerActionResumeRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [showFilters, setShowFilters] = useState(true);
   const [zoomLevel, setZoomLevel] = useState(6);
@@ -1349,18 +1355,20 @@ const SIG = () => {
           return false;
         }
 
-        let dren = selectedDren;
-        let cisco = selectedCisco;
+        const currentAppliedFilter = appliedFilterRef.current;
+        const dren = currentAppliedFilter?.dren ?? 0;
+        const cisco = currentAppliedFilter?.cisco ?? 0;
 
-        if (sigRole === "CISCO") {
-          dren = Number(user?.dren ?? 0) || 0;
-          cisco = Number(user?.cisco ?? 0) || 0;
-          if (dren <= 0 || cisco <= 0) {
-            toast.error("Périmètre CISCO du compte introuvable");
-            return false;
-          }
-        } else if (dren <= 0) {
-          toast.error("Sélectionnez une DREN pour consulter les déplacements");
+        if (!currentAppliedFilter || dren <= 0) {
+          toast.error("Appliquez d'abord un périmètre SIG pour consulter les déplacements");
+          return false;
+        }
+        if (sigRole === "CISCO" && (dren !== userDren || cisco !== userCisco)) {
+          toast.error("Le périmètre appliqué ne correspond pas à votre CISCO");
+          return false;
+        }
+        if (sigRole === "DREN" && dren !== userDren) {
+          toast.error("Le périmètre appliqué ne correspond pas à votre DREN");
           return false;
         }
 
@@ -1369,7 +1377,10 @@ const SIG = () => {
           (cisco > 0 ? `&cisco=${cisco}` : "");
 
         const response = await djangoGet(url);
-        const data = Array.isArray(response?.data) ? response.data : [];
+        if (!Array.isArray(response?.data)) {
+          throw new Error("Réponse invalide de l'API des déplacements");
+        }
+        const data = response.data;
         setDeplacements(data);
 
         if (data.length > 0) {
@@ -1379,7 +1390,8 @@ const SIG = () => {
             duration: 3000,
           });
         }
-        return data.length > 0;
+        // Une réponse vide est un chargement réussi : la liste vide est valide.
+        return true;
       } catch (e: any) {
         console.error(e);
         toast.error(
@@ -1390,6 +1402,68 @@ const SIG = () => {
         setDeplacements([]);
         return false;
       }
+    };
+
+    const isActionWithinUserScope = (scope: { dren: number; cisco: number } | null) => {
+      if (sigRole === "ADMIN") return true;
+      if (!scope || scope.dren <= 0 || userDren <= 0) return false;
+      if (sigRole === "DREN") return scope.dren === userDren;
+      if (sigRole === "CISCO") return scope.dren === userDren && scope.cisco === userCisco && userCisco > 0;
+      return false;
+    };
+
+    const runHeaderAction = async (action: SigHeaderAction) => {
+      const allowed = action === "POINTAGE" ? canStartPointage
+        : action === "DEPLACEMENT" ? canStartDeplacement : canStartValidation;
+      if (!allowed) {
+        toast.error("Cette action n'est pas autorisée pour votre profil ou son module est désactivé.");
+        return;
+      }
+      if (sigRole !== "ADMIN" && (!appliedFilter || !isActionWithinUserScope(appliedFilter))) {
+        if (!["DREN", "CISCO"].includes(sigRole)) {
+          toast.error("Votre profil ne possède aucun périmètre SIG autorisé.");
+          return;
+        }
+        pendingHeaderActionRef.current = action;
+        setPendingHeaderAction(action);
+        setShowScopeConfirmation(true);
+        return;
+      }
+      if (action === "VALIDATION") {
+        await openValidationAction();
+      } else {
+        startHeaderAction(action);
+      }
+    };
+
+    const confirmScopeSwitch = async () => {
+      const action = pendingHeaderActionRef.current;
+      if (!action || userDren <= 0 || (sigRole === "CISCO" && userCisco <= 0)) {
+        setShowScopeConfirmation(false);
+        setPendingHeaderAction(null);
+        pendingHeaderActionRef.current = null;
+        toast.error("Votre périmètre administratif n'est pas défini.");
+        return;
+      }
+      if (headerActionResumeRef.current) return;
+      headerActionResumeRef.current = true;
+      const target = { dren: userDren, cisco: sigRole === "CISCO" ? userCisco : 0 };
+      setSelectedDren(target.dren);
+      setSelectedCisco(target.cisco);
+      setShowScopeConfirmation(false);
+      const loaded = await handleApplyFilters(target);
+      setPendingHeaderAction(null);
+      pendingHeaderActionRef.current = null;
+      headerActionResumeRef.current = false;
+      if (!loaded) return;
+      if (action === "VALIDATION") await openValidationAction();
+      else startHeaderAction(action);
+    };
+
+    const cancelScopeSwitch = () => {
+      setShowScopeConfirmation(false);
+      setPendingHeaderAction(null);
+      pendingHeaderActionRef.current = null;
     };
 
     const openValidationAction = async () => {
@@ -1530,22 +1604,21 @@ const SIG = () => {
       toast.error("Vous devez être connecté pour effectuer cette vérification.");
       return;
     }
-    if (selectedDren <= 0) {
-      toast.error("Veuillez sélectionner une DREN avant la vérification.");
+    const scope = appliedFilterRef.current;
+    if (!scope || scope.dren <= 0) {
+      toast.error("Appliquez d'abord un filtre géographique.");
       return;
     }
-    if (sigRole === "CISCO" && (
-      selectedCisco <= 0 || !ciscos.some((cisco) => cisco.CODE_CISCO === selectedCisco)
-    )) {
-      toast.error("La CISCO autorisée n'est pas encore disponible pour cette DREN.");
+    if (sigRole === "CISCO" && (scope.dren !== userDren || scope.cisco !== userCisco)) {
+      toast.error("Le périmètre appliqué ne correspond pas à votre CISCO.");
       return;
     }
 
-    const key = `${selectedDren}::${selectedCisco}`;
-    setGeoVerificationContext({ key, dren: selectedDren, cisco: selectedCisco });
+    const key = `${scope.dren}::${scope.cisco}`;
+    setGeoVerificationContext({ key, dren: scope.dren, cisco: scope.cisco });
     setGeoVerificationOpen(true);
     if (!geoVerificationCacheRef.current[key]) {
-      runGeoVerification(selectedDren, selectedCisco);
+      runGeoVerification(scope.dren, scope.cisco);
     }
   };
 
@@ -1979,10 +2052,10 @@ const SIG = () => {
       return;
     }
 
-    setHasAppliedFilter(false);
     setLoading(true);
     setShowFilters(false);
     setContextMenu(null);
+    let layersCommitStarted = false;
 
     try {
       const previousLayerVisibility: Record<string, boolean> = {};
@@ -2000,21 +2073,6 @@ const SIG = () => {
         previousAireVisibility[`aireN${niveau}`] = Boolean(checkbox?.checked);
       }
 
-      clearBaseShapes();
-      clearEtabLayers();
-      distanceLayerRef.current.clearLayers();
-      removeOverLayers();
-      villageLayerRef.current.clearLayers();
-
-      if (ctrlAireRef.current) {
-        map.removeControl(ctrlAireRef.current);
-        ctrlAireRef.current = null;
-      }
-      if (moveCtrlRef.current) {
-        map.removeControl(moveCtrlRef.current);
-        moveCtrlRef.current = null;
-      }
-
       const [
         drenRes,
         ciscoRes,
@@ -2026,7 +2084,7 @@ const SIG = () => {
         n2Res,
         n3Res,
         nonGeoRes,
-      ] = await Promise.allSettled([
+      ] = await Promise.all([
         djangoGet(`/sig/layer-dren/${codeDren}/`),
         djangoGet(`/sig/layer-cisco/${codeDren}/${codeCisco}/`),
         djangoGet(`/sig/layer-commune/${codeDren}/${codeCisco}/`),
@@ -2039,17 +2097,37 @@ const SIG = () => {
         djangoGet(`/sig/etablissements-non-geolocalises/${codeDren}/${codeCisco}/`),
       ]);
 
-      const drenData = drenRes.status === "fulfilled" ? drenRes.value : [];
-      const ciscoData = ciscoRes.status === "fulfilled" ? ciscoRes.value : [];
-      const communeData = communeRes.status === "fulfilled" ? communeRes.value : [];
-      const fktData = fokontanyRes.status === "fulfilled" ? fokontanyRes.value : [];
-      const villagesData = villagesRes.status === "fulfilled" ? villagesRes.value : [];
-      const n0Data = n0Res.status === "fulfilled" ? n0Res.value : [];
-      const n1Data = n1Res.status === "fulfilled" ? n1Res.value : [];
-      const n2Data = n2Res.status === "fulfilled" ? n2Res.value : [];
-      const n3Data = n3Res.status === "fulfilled" ? n3Res.value : [];
+      const datasets = [drenRes, ciscoRes, communeRes, fokontanyRes, villagesRes,
+        n0Res, n1Res, n2Res, n3Res, nonGeoRes];
+      if (datasets.some((value) => !Array.isArray(value))) {
+        throw new Error("Une API SIG a retourné un format de données invalide");
+      }
+      const drenData = drenRes;
+      const ciscoData = ciscoRes;
+      const communeData = communeRes;
+      const fktData = fokontanyRes;
+      const villagesData = villagesRes;
+      const n0Data = n0Res;
+      const n1Data = n1Res;
+      const n2Data = n2Res;
+      const n3Data = n3Res;
+      const nonGeoData = nonGeoRes;
 
-      setEtabNonPointe(nonGeoRes.status === "fulfilled" ? nonGeoRes.value : []);
+      // Commit des nouvelles couches seulement après le succès de toutes les API.
+      layersCommitStarted = true;
+      clearBaseShapes();
+      clearEtabLayers();
+      distanceLayerRef.current.clearLayers();
+      removeOverLayers();
+      villageLayerRef.current.clearLayers();
+      if (ctrlAireRef.current) {
+        map.removeControl(ctrlAireRef.current);
+        ctrlAireRef.current = null;
+      }
+      if (moveCtrlRef.current) {
+        map.removeControl(moveCtrlRef.current);
+        moveCtrlRef.current = null;
+      }
 
       if (drenData?.[0]?.shape) {
         shpRef.current.dren = L.geoJSON(drenData[0].shape, {
@@ -2321,14 +2399,46 @@ const SIG = () => {
       }
       syncAireLayerVisibility();
 
+      setEtabNonPointe(nonGeoData);
+      setDeplacements([]);
+      setModalDrenFilter("");
+      setModalCiscoFilter("");
+      setModalSecteurFilter("all");
+      setModalZapFilter("");
+      setEtabNonPointeSearch("");
+      const nextAppliedFilter = { dren: codeDren, cisco: codeCisco };
+      appliedFilterRef.current = nextAppliedFilter;
+      setAppliedFilter(nextAppliedFilter);
       setHasAppliedFilter(true);
       toast.success(
         `Chargement terminé : ${n0Data.length + n1Data.length + n2Data.length + n3Data.length} établissements`,
       );
       renderLegendRef.current();
+      return true;
     } catch (err: any) {
       console.error("Erreur handleApplyFilters:", err);
-      toast.error("Erreur lors du chargement des données SIG");
+      if (layersCommitStarted) {
+        // Si une erreur survient pendant la reconstruction Leaflet, ne jamais
+        // laisser coexister une carte partielle et les anciennes statistiques.
+        clearBaseShapes();
+        clearEtabLayers();
+        villageLayerRef.current.clearLayers();
+        removeOverLayers();
+        setSearchItems([]);
+        setEtabNonPointe([]);
+        setDeplacements([]);
+        setStats({
+          etablissements: 0, total: 0,
+          public: { total: 0, prescolaire: 0, primaire: 0, college: 0, lycee: 0 },
+          private: { total: 0, prescolaire: 0, primaire: 0, college: 0, lycee: 0 },
+          villages: 0,
+        });
+        appliedFilterRef.current = null;
+        setAppliedFilter(null);
+        setHasAppliedFilter(false);
+      }
+      toast.error("Échec du chargement SIG. Vérifiez les API avant de réessayer.");
+      return false;
     } finally {
       setLoading(false);
     }
@@ -2820,8 +2930,8 @@ const SIG = () => {
   ]);
 
   const etabNonPointeUniqueCount = useMemo(
-    () => countUniqueEstablishments(etabNonPointe),
-    [etabNonPointe],
+    () => countUniqueEstablishments(reportEtabNonPointe),
+    [reportEtabNonPointe],
   );
 
   const exportEtabNonPointeCSV = () => {
@@ -2839,7 +2949,7 @@ const SIG = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `etablissements_non_pointes_dren${selectedDren}_cisco${selectedCisco}.csv`;
+    a.download = `etablissements_non_pointes_dren${appliedFilter?.dren ?? 0}_cisco${appliedFilter?.cisco ?? 0}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2854,8 +2964,8 @@ const SIG = () => {
     zoneNonDefinie: geoVerificationRows.filter((row) => geoAnomalyCategory(row.type_anomalie) === "ZONE_NON_DEFINIE").length,
     doublons: geoVerificationRows.filter(geoRowIsDuplicate).length,
   };
-  const selectedScopeGeoEntry = selectedDren > 0
-    ? geoVerificationCache[`${selectedDren}::${selectedCisco}`]
+  const selectedScopeGeoEntry = appliedFilter?.dren
+    ? geoVerificationCache[`${appliedFilter.dren}::${appliedFilter.cisco}`]
     : undefined;
   const selectedScopeGeoCount = selectedScopeGeoEntry
     ? [
@@ -2975,9 +3085,9 @@ const SIG = () => {
       data.push({
         TYPE: "ETABLISSEMENT",
         DREN: etab.DREN || "",
-        CODE_DREN: selectedDren,
+        CODE_DREN: appliedFilter?.dren ?? 0,
         CISCO: etab.CISCO || "",
-        CODE_CISCO: selectedCisco,
+        CODE_CISCO: appliedFilter?.cisco ?? 0,
         COMMUNE: etab.COMMUNE || "",
         ZAP: etab.ZAP || "",
         FOKONTANY: etab.FOKONTANY || "",
@@ -2994,9 +3104,9 @@ const SIG = () => {
       data.push({
         TYPE: "VILLAGE",
         DREN: "",
-        CODE_DREN: selectedDren,
+        CODE_DREN: appliedFilter?.dren ?? 0,
         CISCO: "",
-        CODE_CISCO: selectedCisco,
+        CODE_CISCO: appliedFilter?.cisco ?? 0,
         COMMUNE: "",
         ZAP: "",
         FOKONTANY: v.fokontany || "",
@@ -3008,7 +3118,7 @@ const SIG = () => {
     });
 
     const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    const baseName = `SIG_${selectedDren || "national"}_${timestamp}`;
+    const baseName = `SIG_${appliedFilter?.dren || "national"}_${timestamp}`;
 
     if (format === "csv" || format === "excel") {
       const headers = Object.keys(data[0] || {});
@@ -3078,7 +3188,7 @@ const SIG = () => {
       const zip = new JSZip();
 
       const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-      const baseName = `SIG_${selectedDren || "national"}_${timestamp}`;
+      const baseName = `SIG_${appliedFilter?.dren || "national"}_${timestamp}`;
 
       const data: any[] = [];
 
@@ -3086,9 +3196,9 @@ const SIG = () => {
         data.push({
           TYPE: "ETABLISSEMENT",
           DREN: etab.DREN || "",
-          CODE_DREN: selectedDren,
+          CODE_DREN: appliedFilter?.dren ?? 0,
           CISCO: etab.CISCO || "",
-          CODE_CISCO: selectedCisco,
+          CODE_CISCO: appliedFilter?.cisco ?? 0,
           COMMUNE: etab.COMMUNE || "",
           ZAP: etab.ZAP || "",
           FOKONTANY: etab.FOKONTANY || "",
@@ -3105,9 +3215,9 @@ const SIG = () => {
         data.push({
           TYPE: "VILLAGE",
           DREN: "",
-          CODE_DREN: selectedDren,
+          CODE_DREN: appliedFilter?.dren ?? 0,
           CISCO: "",
-          CODE_CISCO: selectedCisco,
+          CODE_CISCO: appliedFilter?.cisco ?? 0,
           COMMUNE: "",
           ZAP: "",
           FOKONTANY: v.fokontany || "",
@@ -3348,7 +3458,7 @@ const SIG = () => {
               !canStartPointage ||
               (activeHeaderAction !== null && activeHeaderAction !== "POINTAGE")
             }
-            onClick={() => startHeaderAction("POINTAGE")}
+            onClick={() => { void runHeaderAction("POINTAGE"); }}
             className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-semibold transition-colors ${
               activeHeaderAction === "POINTAGE"
                 ? "border-primary bg-primary text-primary-foreground"
@@ -3376,7 +3486,7 @@ const SIG = () => {
               !canStartDeplacement ||
               (activeHeaderAction !== null && activeHeaderAction !== "DEPLACEMENT")
             }
-            onClick={() => startHeaderAction("DEPLACEMENT")}
+            onClick={() => { void runHeaderAction("DEPLACEMENT"); }}
             className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-semibold transition-colors ${
               activeHeaderAction === "DEPLACEMENT"
                 ? "border-primary bg-primary text-primary-foreground"
@@ -3404,7 +3514,7 @@ const SIG = () => {
               !canStartValidation ||
               (activeHeaderAction !== null && activeHeaderAction !== "VALIDATION")
             }
-            onClick={openValidationAction}
+            onClick={() => { void runHeaderAction("VALIDATION"); }}
             className={`flex min-w-0 items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-xs font-semibold transition-colors ${
               activeHeaderAction === "VALIDATION"
                 ? "border-primary bg-primary text-primary-foreground"
@@ -3502,7 +3612,7 @@ const SIG = () => {
               <Button
                 size="sm"
                 variant="outline"
-                onClick={openValidationAction}
+                onClick={() => { void runHeaderAction("VALIDATION"); }}
                 disabled={sigActionLocked}
                 className="w-full h-10 shadow-md"
               >
@@ -3513,10 +3623,10 @@ const SIG = () => {
                   </div>
                   {sigRole !== "ADMIN" && (
                     <Badge variant="outline" className="text-[9px] px-1.5">
-                      {sigRole === "CISCO" && selectedCisco > 0
-                        ? `CISCO ${selectedCisco}`
-                        : sigRole === "DREN" && selectedDren > 0
-                          ? `DREN ${selectedDren}`
+                      {sigRole === "CISCO" && (appliedFilter?.cisco ?? 0) > 0
+                        ? `CISCO ${appliedFilter?.cisco}`
+                        : sigRole === "DREN" && (appliedFilter?.dren ?? 0) > 0
+                          ? `DREN ${appliedFilter?.dren}`
                           : sigRole}
                     </Badge>
                   )}
@@ -3530,8 +3640,8 @@ const SIG = () => {
                 variant="outline"
                 disabled={sigActionLocked}
                 onClick={() => {
-                  if (!selectedDren) {
-                    toast.error("Veuillez sélectionner un DREN");
+                  if (!appliedFilter?.dren) {
+                    toast.error("Appliquez d'abord un filtre géographique");
                     return;
                   }
                   setEtabNonPointeSearch("");
@@ -3560,7 +3670,7 @@ const SIG = () => {
               <Button
                 variant="outline"
                 onClick={openGeoVerification}
-                disabled={sigActionLocked || selectedDren <= 0 || (sigRole === "CISCO" && selectedCisco <= 0)}
+                disabled={sigActionLocked || !appliedFilter?.dren || (sigRole === "CISCO" && !appliedFilter?.cisco)}
                 className="w-full h-10 shadow-md"
               >
                 <div className="flex w-full items-center justify-between gap-2">
@@ -3578,7 +3688,7 @@ const SIG = () => {
             )}
 
             {/* Récapitulatif */}
-            {hasAppliedFilter && selectedDren > 0 && stats.total > 0 && (
+            {hasAppliedFilter && appliedFilter?.dren && stats.total > 0 && (
               <div className="bg-background/70 backdrop-blur-xl border rounded-2xl shadow-lg overflow-hidden">
                 <div
                   className={`flex items-center justify-between px-4 py-3 border-b transition-colors ${sigActionLocked ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover:bg-muted/50"}`}
@@ -3602,15 +3712,15 @@ const SIG = () => {
                     <div className="flex justify-between text-muted-foreground">
                       <span>Zone</span>
                       <strong className="text-foreground text-right">
-                        {drens.find((d) => d.CODE_DREN === selectedDren)?.DREN ||
-                          `DREN ${selectedDren}`}
+                        {drens.find((d) => d.CODE_DREN === appliedFilter.dren)?.DREN ||
+                          `DREN ${appliedFilter.dren}`}
 
-                        {selectedCisco > 0 && ciscos.length > 0 && (
+                        {appliedFilter.cisco > 0 && ciscos.length > 0 && (
                           <>
                             {" "}
                             —{" "}
-                            {ciscos.find((c) => c.CODE_CISCO === selectedCisco)?.CISCO ||
-                              `CISCO ${selectedCisco}`}
+                            {ciscos.find((c) => c.CODE_CISCO === appliedFilter.cisco)?.CISCO ||
+                              `CISCO ${appliedFilter.cisco}`}
                           </>
                         )}
                       </strong>
@@ -3822,16 +3932,16 @@ const SIG = () => {
                   <p className="text-sm mt-2">
                     Pour la zone sélectionnée :{" "}
                     <strong>
-                      {selectedDren
-                        ? drens.find((d) => d.CODE_DREN === selectedDren)?.DREN ||
-                          `DREN ${selectedDren}`
-                        : "Aucune DREN sélectionnée"}
-                      {selectedCisco > 0 && ciscos.length > 0 && (
+                      {appliedFilter?.dren
+                        ? drens.find((d) => d.CODE_DREN === appliedFilter.dren)?.DREN ||
+                          `DREN ${appliedFilter.dren}`
+                        : "Aucune DREN appliquée"}
+                      {(appliedFilter?.cisco ?? 0) > 0 && ciscos.length > 0 && (
                         <>
                           {" "}
                           —{" "}
-                          {ciscos.find((c) => c.CODE_CISCO === selectedCisco)?.CISCO ||
-                            `CISCO ${selectedCisco}`}
+                          {ciscos.find((c) => c.CODE_CISCO === appliedFilter?.cisco)?.CISCO ||
+                            `CISCO ${appliedFilter?.cisco}`}
                         </>
                       )}
                     </strong>
@@ -3998,16 +4108,16 @@ const SIG = () => {
               <p className="text-xs text-muted-foreground mb-4">
                 Zone filtrée :{" "}
                 <strong>
-                  {selectedDren
-                    ? drens.find((d) => d.CODE_DREN === selectedDren)?.DREN ||
-                      `DREN ${selectedDren}`
-                    : "Aucune DREN sélectionnée"}
-                  {selectedCisco > 0 && ciscos.length > 0 && (
+                  {appliedFilter?.dren
+                    ? drens.find((d) => d.CODE_DREN === appliedFilter.dren)?.DREN ||
+                      `DREN ${appliedFilter.dren}`
+                    : "Aucune DREN appliquée"}
+                  {(appliedFilter?.cisco ?? 0) > 0 && ciscos.length > 0 && (
                     <>
                       {" "}
                       —{" "}
-                      {ciscos.find((c) => c.CODE_CISCO === selectedCisco)?.CISCO ||
-                        `CISCO ${selectedCisco}`}
+                      {ciscos.find((c) => c.CODE_CISCO === appliedFilter?.cisco)?.CISCO ||
+                        `CISCO ${appliedFilter?.cisco}`}
                     </>
                   )}
                 </strong>
@@ -4444,7 +4554,7 @@ const SIG = () => {
                       setContextMenu(null);
                       if (pointageType === "ETABLISSEMENT") {
                         setShowGeoEtab(true);
-                        djangoGet(`/sig/etablissements-non-geolocalises/${selectedDren}/${selectedCisco}/`)
+                        djangoGet(`/sig/etablissements-non-geolocalises/${appliedFilterRef.current?.dren ?? 0}/${appliedFilterRef.current?.cisco ?? 0}/`)
                           .then((data) => setEtabNonPointe(Array.isArray(data) ? data : []))
                           .catch(() => toast.error("Impossible de charger les établissements non géolocalisés"));
                       } else {
@@ -4505,7 +4615,6 @@ const SIG = () => {
                   value={selectedDren === 0 ? "" : String(selectedDren)}
                   onValueChange={(value) => {
                     const dren = Number(value);
-                    setHasAppliedFilter(false);
                     setSelectedDren(dren);
                     setSelectedCisco(0);
                   }}
@@ -4528,7 +4637,6 @@ const SIG = () => {
                 <Select
                   value={selectedCisco === 0 ? "" : String(selectedCisco)}
                   onValueChange={(value) => {
-                    setHasAppliedFilter(false);
                     setSelectedCisco(Number(value));
                   }}
                   disabled={sigActionLocked || selectedDren === 0 || ciscos.length === 0}
@@ -4676,6 +4784,25 @@ const SIG = () => {
           niveau={niveau}
           tablesBancs={tablesBancs}
         />
+
+        <Dialog
+          open={showScopeConfirmation}
+          onOpenChange={(open) => { if (!open) cancelScopeSwitch(); }}
+        >
+          <DialogContent className="sm:max-w-md z-[10000]">
+            <DialogHeader>
+              <DialogTitle>Changement de périmètre</DialogTitle>
+              <DialogDescription>
+                Vous êtes hors de votre périmètre. Voulez-vous basculer automatiquement vers votre zone administrative ?
+                {pendingHeaderAction ? ` L'action « ${getHeaderActionLabel(pendingHeaderAction)} » reprendra après le chargement.` : ""}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={cancelScopeSwitch}>Annuler</Button>
+              <Button type="button" onClick={() => { void confirmScopeSwitch(); }}>Confirmer</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <Dialog
           open={showPointageTypeDialog && sigConfig.modules.pointage && activeHeaderAction === "POINTAGE"}
