@@ -1,14 +1,18 @@
+import { getBaseMapConfig } from "../components/map/config/baseMaps";
 import { useState, useCallback, useMemo, useEffect, useRef, type PointerEvent as ReactPointerEvent } from "react";
 import {
   MapContainer,
-  TileLayer,
-  GeoJSON,
+   GeoJSON,
   Marker,
   useMap,
   LayersControl,
   useMapEvents,
 } from "react-leaflet";
 import L from "leaflet";
+import {
+  ReactLeafletBaseMapLayer,
+  ReactLeafletMapBackground,
+} from "@/components/map/adapters/reactLeafletAdapter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -183,11 +187,11 @@ const MapClickHandler = ({ onClose }: { onClose: () => void }) => {
   return null;
 };
 
-/** Écoute le changement de fond de carte (OSM / IMAGERY / TOPO / DEFAULT) */
+/** Écoute le changement de fond de carte centralisé. */
 const BaseLayerWatcher = ({ onChange }: { onChange: (name: string) => void }) => {
   useMapEvents({
     baselayerchange: (e: any) => {
-      onChange(e?.name || "OSM");
+      onChange(String(e?.name || "default").toLowerCase());
     },
   });
   return null;
@@ -243,7 +247,7 @@ const LABEL_OFFSETS = [
 
 /** Couleur + contour du libellé selon le fond de carte (comme SIG baselayerchange) */
 function etabLabelColor(baseMap: string): { color: string; shadow: string } {
-  if (baseMap === "IMAGERY" || baseMap === "TOPO" || baseMap === "BING") {
+  if (baseMap === "imagery" || baseMap === "topo") {
     return {
       color: "#FFFFFF",
       shadow: "-1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 3px #000",
@@ -410,7 +414,7 @@ const DataViz = () => {
    */
   const [etabStatusFilter, setEtabStatusFilter] = useState<"all" | "inf" | "entre" | "sup" | "missing">("all");
   /** Fond de carte actif (pour couleur des libellés) */
-  const [baseMap, setBaseMap] = useState("OSM");
+  const [baseMap, setBaseMap] = useState("default");
 
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth >= 768 : true,
@@ -506,29 +510,6 @@ const DataViz = () => {
 
   const polarity = useMemo(() => getThemePolarity(appliedTheme), [appliedTheme]);
 
-  const computeRecap = useCallback(
-    (items: any[], zone: string) => {
-      if (!items?.length || appliedTheme === "0") {
-        setRecap({ zone, total: 0, low: 0, medium: 0, high: 0, missing: 0 });
-        return;
-      }
-      let low = 0;
-      let medium = 0;
-      let high = 0;
-      let missing = 0;
-      items.forEach((item) => {
-        const ratio = calculateRatio(item, appliedTheme);
-        const cls = classifyRatio(ratio, appliedBounds[0], appliedBounds[1], polarity);
-        if (cls === "inf") low++;
-        else if (cls === "sup") high++;
-        else if (cls === "missing") missing++;
-        else medium++;
-      });
-      setRecap({ zone, total: items.length, low, medium, high, missing });
-    },
-    [appliedTheme, appliedBounds, polarity],
-  );
-
   useEffect(() => {
     if (!availableThemes.some((t) => t.value === theme)) setTheme("0");
   }, [niveau, availableThemes, theme]);
@@ -559,30 +540,6 @@ const DataViz = () => {
     setShowEtabNames(false);
     setEtabStatusFilter("all");
   }, [niveau]);
-
-  useEffect(() => {
-    if (showEtab) return;
-    switch (activeLayer) {
-      case "dren":
-        computeRecap(dataDren, "DREN");
-        break;
-      case "cisco":
-        computeRecap(dataCisco, "CISCO");
-        break;
-      case "commune":
-        computeRecap(dataCommune, "COMMUNE");
-        break;
-    }
-  }, [
-    activeLayer,
-    appliedTheme,
-    appliedBounds,
-    dataDren,
-    dataCisco,
-    dataCommune,
-    showEtab,
-    computeRecap,
-  ]);
 
   const handleApply = useCallback(async () => {
     if (theme === "0") {
@@ -1671,6 +1628,89 @@ const DataViz = () => {
         ? ciscoGeoJson
         : drenGeoJson;
 
+
+  // Récapitulatif calculé sur les polygones réellement présents sur la carte.
+  // Un polygone sans statistique exploitable est compté comme indisponible.
+  useEffect(() => {
+    if (showEtab) return;
+
+    const zone =
+      activeLayer === "commune"
+        ? "COMMUNE"
+        : activeLayer === "cisco"
+          ? "CISCO"
+          : "DREN";
+
+    if (appliedTheme === "0") {
+      setRecap({ zone, total: 0, low: 0, medium: 0, high: 0, missing: 0 });
+      return;
+    }
+
+    // Attendre le chargement du GeoJSON avant de calculer le récapitulatif.
+    if (!activeBoundsData?.features) return;
+
+    const statsByCode =
+      activeLayer === "commune"
+        ? communeStatsByCode
+        : activeLayer === "cisco"
+          ? ciscoStatsByCode
+          : drenStatsByCode;
+
+    let low = 0;
+    let medium = 0;
+    let high = 0;
+    let missing = 0;
+
+    const features = activeBoundsData.features;
+
+    features.forEach((feature: any) => {
+      const code = normalizeZoneCode(feature?.properties?.CODE);
+      const stat = statsByCode.get(code);
+
+      if (!stat) {
+        missing++;
+        return;
+      }
+
+      const ratio = calculateRatio(stat, appliedTheme);
+      if (!Number.isFinite(ratio)) {
+        missing++;
+        return;
+      }
+
+      const cls = classifyRatio(
+        ratio,
+        appliedBounds[0],
+        appliedBounds[1],
+        polarity,
+      );
+
+      if (cls === "inf") low++;
+      else if (cls === "sup") high++;
+      else if (cls === "missing") missing++;
+      else medium++;
+    });
+
+    setRecap({
+      zone,
+      total: features.length,
+      low,
+      medium,
+      high,
+      missing,
+    });
+  }, [
+    activeBoundsData,
+    activeLayer,
+    showEtab,
+    appliedTheme,
+    appliedBounds,
+    polarity,
+    drenStatsByCode,
+    ciscoStatsByCode,
+    communeStatsByCode,
+  ]);
+
   // La légende grise n'apparaît que si un polygone visible
   // possède une statistique dont le ratio est réellement indisponible.
   const hasMissingZoneData = useMemo(() => {
@@ -2096,6 +2136,7 @@ const DataViz = () => {
             scrollWheelZoom={false}
             doubleClickZoom={false}
           >
+            <ReactLeafletMapBackground />
             <MapClickHandler onClose={() => setContextMenu(null)} />
             <CompassControl />
             <InvalidateOnResize trigger={`${sidebarOpen}-${rightPanelOpen}`} />
@@ -2103,28 +2144,23 @@ const DataViz = () => {
             <LayersControlPanelPortal hostRef={layerControlHostRef} />
 
             <LayersControl position="topright" collapsed={false}>
-              <LayersControl.BaseLayer name="DEFAULT">
-                <TileLayer attribution="© MEN/DPE" url="" maxZoom={24} />
+              <LayersControl.BaseLayer
+                checked
+                name={getBaseMapConfig("default").name}
+              >
+                <ReactLeafletBaseMapLayer id="default" />
               </LayersControl.BaseLayer>
-              <LayersControl.BaseLayer checked name="OSM">
-                <TileLayer
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> | © MEN/DPE'
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
+              <LayersControl.BaseLayer name={getBaseMapConfig("osm").name}>
+                <ReactLeafletBaseMapLayer id="osm" />
               </LayersControl.BaseLayer>
-              <LayersControl.BaseLayer name="IMAGERY">
-                <TileLayer
-                  attribution="&copy; Esri"
-                  url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                  maxZoom={22}
-                />
+              <LayersControl.BaseLayer name={getBaseMapConfig("imagery").name}>
+                <ReactLeafletBaseMapLayer id="imagery" />
               </LayersControl.BaseLayer>
-              <LayersControl.BaseLayer name="TOPO">
-                <TileLayer
-                  attribution="&copy; OpenTopoMap"
-                  url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
-                  maxZoom={19}
-                />
+              <LayersControl.BaseLayer name={getBaseMapConfig("mapbox").name}>
+                <ReactLeafletBaseMapLayer id="mapbox" />
+              </LayersControl.BaseLayer>
+              <LayersControl.BaseLayer name={getBaseMapConfig("topo").name}>
+                <ReactLeafletBaseMapLayer id="topo" />
               </LayersControl.BaseLayer>
             </LayersControl>
 
@@ -2541,22 +2577,22 @@ const DataViz = () => {
                         className="w-3 h-3 border shrink-0"
                         style={{ backgroundColor: "#FFFFFF" }}
                       />
-                      <span className="flex-1">Inférieur</span>
+                      <span className="flex-1">{legendLabels?.white ?? "Inférieur"}</span>
                       <span className="tabular-nums font-semibold">{recap.low}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-3 h-3 shrink-0" style={{ backgroundColor: "#00AA00" }} />
-                      <span className="flex-1">Dans la plage</span>
+                      <span className="flex-1">{legendLabels?.green ?? "Dans la plage"}</span>
                       <span className="tabular-nums font-semibold">{recap.medium}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-3 h-3 shrink-0" style={{ backgroundColor: "#FF0000" }} />
-                      <span className="flex-1">Supérieur</span>
+                      <span className="flex-1">{legendLabels?.red ?? "Supérieur"}</span>
                       <span className="tabular-nums font-semibold">{recap.high}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="w-3 h-3 shrink-0" style={{ backgroundColor: "#9CA3AF" }} />
-                      <span className="flex-1">Donnée indisponible</span>
+                      <span className="flex-1">{legendLabels?.missing ?? "Donnée indisponible"}</span>
                       <span className="tabular-nums font-semibold">{recap.missing}</span>
                     </div>
                   </div>

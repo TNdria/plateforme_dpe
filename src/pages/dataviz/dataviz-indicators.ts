@@ -1053,26 +1053,32 @@ export function getLegendLabels(
   formatValue: (value: number) => string,
   unit: string,
 ): { white: string; green: string; red: string; missing: string } {
-  const min = `${formatValue(minBound)}${unit || ''}`;
-  const max = `${formatValue(maxBound)}${unit || ''}`;
-  const greenLabel = minBound === maxBound
-    ? `Valeur cible : ${min}`
-    : `[${min} – ${max}]`;
+  const suffix = unit ? ` ${unit.trim()}` : "";
+  const min = formatValue(minBound);
+  const max = formatValue(maxBound);
 
-  if (polarity === 'higher-better') {
+  const minLabel = `[${min}]${suffix}`;
+  const maxLabel = `[${max}]${suffix}`;
+
+  const greenLabel =
+    minBound === maxBound
+      ? `${minLabel} (valeur cible)`
+      : `[${min}–${max}]${suffix}`;
+
+  if (polarity === "higher-better") {
     return {
-      white: `Supérieur à ${max} (meilleur)`,
+      white: `≥ ${maxLabel} (favorable)`,
       green: greenLabel,
-      red: `Inférieur à ${min} (critique)`,
-      missing: 'Donnée indisponible',
+      red: `≤ ${minLabel} (critique)`,
+      missing: "Donnée indisponible",
     };
   }
 
   return {
-    white: `Inférieur à ${min}`,
+    white: `≤ ${minLabel}`,
     green: greenLabel,
-    red: `Supérieur à ${max}`,
-    missing: 'Donnée indisponible',
+    red: `≥ ${maxLabel}`,
+    missing: "Donnée indisponible",
   };
 }
 
