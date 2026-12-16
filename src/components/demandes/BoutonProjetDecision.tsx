@@ -1,4 +1,3 @@
-
 // @ts-nocheck
 import { useEffect, useState } from "react";
 import { Gavel, Printer, FileDown } from "lucide-react";
@@ -37,6 +36,32 @@ const echapperHTML = (valeur) => {
     .replace(/'/g, "&#039;");
 };
 
+const echapperXML = (valeur) => {
+  return String(valeur ?? "")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+};
+
+// Empêche la coupure d'un mot à l'intérieur d'une cellule tout en autorisant
+// le retour à la ligne entre plusieurs mots si nécessaire.
+const motsSansCoupureHTML = (valeur) => {
+  const texte = String(valeur ?? "").trim();
+  if (!texte) return "";
+  return texte
+    .split(/(\s+)/)
+    .map((part) => {
+      if (!part) return "";
+      if (/^\s+$/.test(part)) return " ";
+      return `<span style="white-space:nowrap;">${echapperHTML(part)}</span>`;
+    })
+    .join("");
+};
+
 const nettoyerNomFichier = (valeur) => {
   return String(valeur || "etablissement")
     .normalize("NFD")
@@ -47,26 +72,30 @@ const nettoyerNomFichier = (valeur) => {
 };
 
 // ============================================================
-// GÉNÉRATION DU DOCUMENT HTML
+// GÉNÉRATION DU DOCUMENT HTML (APERÇU + PDF)
 // ============================================================
 
 const genererProjetDecision = (demande, logoSrc) => {
   if (!demande) return "";
 
-  const nomEtab = echapperHTML(
+  const nomEtabTitre = echapperHTML(
     String(demande?.nom_etab || VALEUR_VIDE).toUpperCase()
   );
 
-  const fokotany = echapperHTML(
+  const nomEtabCell = motsSansCoupureHTML(
+    String(demande?.nom_etab || VALEUR_VIDE).toUpperCase()
+  );
+
+  const fokotany = motsSansCoupureHTML(
     getLocalisationValue(demande, "fokontany") || VALEUR_VIDE
   );
 
-  const commune = echapperHTML(
+  const commune = motsSansCoupureHTML(
     getLocalisationValue(demande, "commune") || VALEUR_VIDE
   );
 
   // La colonne intitulée "District" affiche le nom du CISCO.
-  const cisco = echapperHTML(
+  const cisco = motsSansCoupureHTML(
     getLocalisationValue(demande, "cisco") || VALEUR_VIDE
   );
 
@@ -78,25 +107,10 @@ const genererProjetDecision = (demande, logoSrc) => {
 
   const logo = logoSrc || "/logoDecision.png";
 
-  const niveauKey = niveauToKey(
-    demande?.niveau_etab || demande?.niveau
-  );
-
-  const niveauLibelle =
-    niveauKey === "primaire"
-      ? "Écoles Primaires Publiques"
-      : "Collèges d’Enseignement Général";
-
-  const dateDuJour = new Date().toLocaleDateString("fr-FR", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
-
   const css = `
     @page {
       size: A4 portrait;
-      margin: 18mm 20mm 18mm 20mm;
+      margin: 0mm 18mm 15mm 18mm;
     }
 
     * {
@@ -121,191 +135,189 @@ const genererProjetDecision = (demande, logoSrc) => {
       width: 100%;
       max-width: 210mm;
       margin: 0 auto;
+      padding: 0;
       background: #ffffff;
     }
 
+    .logo-wrap {
+      margin: 0 0 6pt 0;
+      padding: 0;
+      text-align: center;
+      line-height: 1;
+    }
+
     .logo {
-      display: block;
-      width: 105px;
+      display: inline-block;
+      width: 200px;
       height: auto;
-      max-height: 115px;
+      max-height: 200px;
       object-fit: contain;
-      margin: 0 auto 12px auto;
+      margin: 0;
+      padding: 0;
+      border: 0;
     }
 
     .entete {
       width: 100%;
-      margin-bottom: 30px;
+      margin: 0 0 22pt 0;
     }
 
     .entete-table {
       width: 100%;
       border-collapse: collapse;
-      table-layout: fixed;
+      border: none;
     }
 
     .entete-table td {
       border: none;
       vertical-align: top;
-      padding: 0;
     }
 
     .bloc-gauche {
       width: 48%;
       text-align: center;
-      padding-right: 8px !important;
+      padding: 0 10pt 0 0;
     }
 
     .bloc-droit {
       width: 52%;
       text-align: left;
-      padding-left: 8px !important;
+      padding: 0 0 0 10pt;
     }
 
     .bloc-gauche p {
-      margin: 4px 0;
-      padding: 0 0 3px 0;
+      margin: 0 0 2pt 0;
+      padding: 0;
       font-weight: bold;
       font-size: 10.5pt;
-      line-height: 1.35;
+      line-height: 1.3;
       text-align: center;
       text-transform: uppercase;
     }
 
-    .bloc-gauche .separateur {
-      width: 65%;
-      margin: 3px auto 6px auto;
-      border-bottom: 1px solid #000000;
+    .bloc-gauche .separateur-txt {
+      margin: 0 0 4pt 0;
+      font-weight: bold;
+      font-size: 10pt;
+      line-height: 1;
+      text-align: center;
     }
 
     .bloc-droit p {
-      margin: 3px 0 12px 0;
+      margin: 0 0 10pt 0;
       font-weight: bold;
       font-size: 10.5pt;
-      line-height: 1.4;
+      line-height: 1.35;
       text-align: left;
     }
 
-    .numero-decision {
-      margin-bottom: 15px !important;
-    }
-
     .autorite {
-      margin: 30px 0 20px 0;
+      margin: 18pt 0 14pt 0;
       text-align: center;
-      font-weight: bold;
+      font-weight: normal;
       font-size: 11.5pt;
-      line-height: 1.5;
+      line-height: 1.45;
       text-transform: uppercase;
     }
 
     .visa {
-      margin: 0 0 18px 12px;
+      margin: 0 0 14pt 0;
       font-size: 11.5pt;
     }
 
     .visa p {
-      margin: 7px 0;
-      padding-left: 15px;
-      text-indent: -15px;
+      margin: 5pt 0 5pt 14pt;
+      text-indent: -14pt;
       text-align: justify;
-      line-height: 1.4;
+      line-height: 1.38;
     }
 
     .proposition {
-      margin: 20px 0 12px 0;
-      font-weight: bold;
+      margin: 16pt 0 10pt 0;
+      font-weight: normal;
       text-align: center;
       text-transform: uppercase;
       font-size: 11.5pt;
     }
 
     .decision {
-      margin: 12px 0 18px 0;
-      font-weight: bold;
+      margin: 10pt 0 14pt 0;
+      font-weight: normal;
       text-align: center;
       font-size: 14pt;
     }
 
     .article {
-      margin: 12px 0;
+      margin: 10pt 0;
       text-align: justify;
-      line-height: 1.45;
+      line-height: 1.4;
     }
 
     .article p {
-      margin: 8px 0;
+      margin: 6pt 0;
     }
 
     .tab-decision {
       width: 100%;
       border-collapse: collapse;
-      table-layout: fixed;
-      margin: 18px 0 22px 0;
-      font-size: 10.5pt;
+      table-layout: auto;
+      margin: 14pt 0 18pt 0;
+      font-size: 10pt;
     }
 
     .tab-decision th,
     .tab-decision td {
       border: 1px solid #000000;
-      padding: 8px 5px;
+      padding: 6pt 5pt;
       text-align: center;
       vertical-align: middle;
-      overflow-wrap: break-word;
+      word-break: normal;
+      overflow-wrap: normal;
+      word-wrap: normal;
+      hyphens: none;
     }
 
     .tab-decision th {
       font-weight: normal;
-      height: 48px;
+      height: 36pt;
     }
 
     .tab-decision td {
-      height: 42px;
-    }
-
-    .tab-decision th:nth-child(1),
-    .tab-decision td:nth-child(1) {
-      width: 30%;
-    }
-
-    .tab-decision th:nth-child(2),
-    .tab-decision td:nth-child(2) {
-      width: 23%;
-    }
-
-    .tab-decision th:nth-child(3),
-    .tab-decision td:nth-child(3) {
-      width: 23%;
-    }
-
-    .tab-decision th:nth-child(4),
-    .tab-decision td:nth-child(4) {
-      width: 24%;
+      height: 32pt;
     }
 
     .article-deux {
-      margin-top: 22px;
+      margin-top: 16pt;
     }
 
-    .signature {
+    .signature-table {
       width: 100%;
-      margin-top: 38px;
+      margin-top: 28pt;
+      border-collapse: collapse;
+      border: none;
       page-break-inside: avoid;
-      text-align: right;
-      font-weight: bold;
-      line-height: 1.5;
     }
 
-    .signature .lieu-date {
-      margin-bottom: 45px;
+    .signature-table td {
+      border: none;
+      vertical-align: top;
+      padding: 0;
     }
 
-    .signature .fonction {
+    .signature-bloc {
+      text-align: center;
+      font-weight: normal;
+      line-height: 1.45;
+    }
+
+    .signature-bloc .lieu-date {
+      margin: 0 0 34pt 0;
+      text-align: center;
+    }
+
+    .signature-bloc .fonction {
       margin: 0;
-    }
-
-    .signature .nom-signataire {
-      margin-top: 48px;
+      text-align: center;
     }
 
     @media screen {
@@ -317,7 +329,7 @@ const genererProjetDecision = (demande, logoSrc) => {
       .document {
         width: 210mm;
         min-height: 297mm;
-        padding: 18mm 20mm;
+        padding: 0mm 18mm 15mm 18mm;
         box-shadow: 0 2px 12px rgba(0,0,0,0.15);
       }
     }
@@ -340,7 +352,7 @@ const genererProjetDecision = (demande, logoSrc) => {
         page-break-inside: avoid;
       }
 
-      .signature {
+      .signature-table {
         page-break-inside: avoid;
       }
     }
@@ -353,34 +365,34 @@ const genererProjetDecision = (demande, logoSrc) => {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Projet de décision d'ouverture - ${nomEtab}</title>
+  <title>Projet de décision d'ouverture - ${nomEtabTitre}</title>
   <style>${css}</style>
 </head>
 
 <body>
-  <main class="document">
+  <div class="document">
 
-    <img
-      class="logo"
-      src="${logo}"
-      alt="Repoblikan'i Madagasikara"
-    />
+    <p class="logo-wrap">
+      <img
+        class="logo"
+        src="${logo}"
+        width="140"
+        alt="Repoblikan'i Madagasikara"
+      />
+    </p>
 
-    <section class="entete">
-      <table class="entete-table">
+    <div class="entete">
+      <table class="entete-table" width="100%" border="0" cellspacing="0" cellpadding="0">
         <tr>
           <td class="bloc-gauche">
             <p>MINISTÈRE DE L'ÉDUCATION NATIONALE</p>
-            <div class="separateur"></div>
+            <p class="separateur-txt">--------------------</p>
 
             <p>SECRÉTARIAT GÉNÉRAL</p>
-            <div class="separateur"></div>
+            <p class="separateur-txt">--------------------</p>
 
-            <p>
-              DIRECTION RÉGIONALE DE L'ÉDUCATION NATIONALE
-              DE ${drenUpper}
-            </p>
-            <div class="separateur"></div>
+            <p>DIRECTION RÉGIONALE DE L'ÉDUCATION NATIONALE DE ${drenUpper}</p>
+            <p class="separateur-txt">--------------------</p>
           </td>
 
           <td class="bloc-droit">
@@ -394,14 +406,13 @@ const genererProjetDecision = (demande, logoSrc) => {
           </td>
         </tr>
       </table>
-    </section>
+    </div>
 
     <p class="autorite">
-      LE DIRECTEUR RÉGIONAL DE L'ÉDUCATION NATIONALE
-      DE ${drenUpper}
+      LE DIRECTEUR RÉGIONAL DE L'ÉDUCATION NATIONALE DE ${drenUpper}
     </p>
 
-    <section class="visa">
+    <div class="visa">
       <p>- Vu la Constitution ;</p>
 
       <p>
@@ -432,16 +443,15 @@ const genererProjetDecision = (demande, logoSrc) => {
         nomination du Directeur Régional de l'Éducation
         Nationale de ${drenUpper} ;
       </p>
-    </section>
+    </div>
 
     <p class="proposition">
-      SUR PROPOSITION DU CHEF DE SERVICE DE LA PLANIFICATION
-      RÉGIONALE
+      SUR PROPOSITION DU CHEF DE SERVICE DE LA PLANIFICATION RÉGIONALE
     </p>
 
     <p class="decision">DÉCIDE</p>
 
-    <section class="article">
+    <div class="article">
       <p>
         <strong>Article Premier :</strong>
         est (sont) déclaré(s) ouvert(s) officiellement le (les)
@@ -452,69 +462,539 @@ const genererProjetDecision = (demande, logoSrc) => {
       <table class="tab-decision">
         <thead>
           <tr>
-            <th>Nom de l'Établissement</th>
-            <th>Fokontany</th>
-            <th>Commune</th>
-            <th>District</th>
+            <th>${motsSansCoupureHTML("Nom de l'Établissement")}</th>
+            <th>${motsSansCoupureHTML("Fokontany")}</th>
+            <th>${motsSansCoupureHTML("Commune")}</th>
+            <th>${motsSansCoupureHTML("District")}</th>
           </tr>
         </thead>
 
         <tbody>
           <tr>
-            <td>${nomEtab}</td>
+            <td>${nomEtabCell}</td>
             <td>${fokotany}</td>
             <td>${commune}</td>
             <td>${cisco}</td>
           </tr>
         </tbody>
       </table>
-    </section>
+    </div>
 
-    <section class="article article-deux">
+    <div class="article article-deux">
       <p>
         <strong>Article 2 :</strong>
         La présente décision sera enregistrée et communiquée
         partout où besoin sera.
       </p>
-    </section>
+    </div>
 
-    <section class="signature">
-      <p class="lieu-date">
-         ................................, le ........................
-      </p>
+    <table class="signature-table">
+      <tr>
+        <td width="48%">&nbsp;</td>
+        <td class="signature-bloc" width="52%">
+          <p class="lieu-date">
+            ................................, le ........................
+          </p>
 
-      <p class="fonction">
-        Le Directeur Régional<br />
-        de l'Éducation Nationale de ${drenUpper}
-      </p>
-    </section>
+          <p class="fonction">
+            Le Directeur Régional<br />
+            de l'Éducation Nationale de ${drenUpper}
+          </p>
+        </td>
+      </tr>
+    </table>
 
-  </main>
+  </div>
 </body>
 </html>`.trim();
 };
 
 // ============================================================
-// TÉLÉCHARGEMENT WORD DU PROJET DE DÉCISION
+// GÉNÉRATEUR DOCX NATIF (ZIP + OOXML, SANS DÉPENDANCE EXTERNE)
+// ============================================================
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+const crc32 = (bytes) => {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+};
+
+const construireZip = (fichiers) => {
+  const encoder = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const { nom, contenu } of fichiers) {
+    const nameBytes = encoder.encode(nom);
+    const dataBytes =
+      contenu instanceof Uint8Array ? contenu : encoder.encode(contenu);
+    const crc = crc32(dataBytes);
+    const size = dataBytes.length;
+
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, 0, true);
+    lv.setUint16(12, 0x5421, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    localHeader.set(nameBytes, 30);
+
+    localParts.push(localHeader, dataBytes);
+
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, 20, true);
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0x5421, true);
+    cv.setUint32(16, crc, true);
+    cv.setUint32(20, size, true);
+    cv.setUint32(24, size, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    centralHeader.set(nameBytes, 46);
+
+    centralParts.push(centralHeader);
+    offset += localHeader.length + dataBytes.length;
+  }
+
+  let cdSize = 0;
+  for (const part of centralParts) cdSize += part.length;
+
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, fichiers.length, true);
+  ev.setUint16(10, fichiers.length, true);
+  ev.setUint32(12, cdSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  const totalSize = offset + cdSize + eocd.length;
+  const out = new Uint8Array(totalSize);
+  let pos = 0;
+  for (const p of [...localParts, ...centralParts, eocd]) {
+    out.set(p, pos);
+    pos += p.length;
+  }
+  return out;
+};
+
+const extraireImagePourDocx = (logoInfo) => {
+  const dataUrl = logoInfo?.src || "";
+  if (!dataUrl.startsWith("data:image/")) return null;
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return null;
+
+  const mime = match[1].toLowerCase();
+  const ext = mime.includes("jpeg") || mime.includes("jpg") ? "jpg" : "png";
+  if (!mime.includes("png") && !mime.includes("jpeg") && !mime.includes("jpg")) {
+    return null;
+  }
+
+  const bin = atob(match[2].replace(/\s+/g, ""));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+
+  const natW = logoInfo?.width || 140;
+  const natH = logoInfo?.height || 140;
+  let wPx = 140;
+  let hPx = Math.max(1, Math.round((140 * natH) / natW));
+  if (hPx > 150) {
+    hPx = 150;
+    wPx = Math.max(1, Math.round((150 * natW) / natH));
+  }
+
+  return {
+    bytes,
+    ext,
+    cx: wPx * 9525,
+    cy: hPx * 9525,
+  };
+};
+
+const runXML = (texte, { sz = 24, bold = false } = {}) => {
+  return `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>${bold ? "<w:b/><w:bCs/>" : ""}<w:color w:val="000000"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr><w:t xml:space="preserve">${echapperXML(texte)}</w:t></w:r>`;
+};
+
+const calculerLargeursColonnesDocx = (lignes) => {
+  const largeurTotale = 9866;
+  const maxParCol = [0, 0, 0, 0];
+
+  for (const ligne of lignes) {
+    ligne.forEach((texte, idx) => {
+      const mots = String(texte || "").trim().split(/\s+/).filter(Boolean);
+      const maxMot = mots.reduce((m, w) => Math.max(m, w.length), 1);
+      if (maxMot > maxParCol[idx]) maxParCol[idx] = maxMot;
+    });
+  }
+
+  // Largeur minimale suffisante pour le plus long mot de chaque colonne
+  const poids = maxParCol.map((len) => Math.max(len * 115 + 320, 1400));
+  const somme = poids.reduce((a, b) => a + b, 0);
+  const largeurs = poids.map((p) => Math.floor((p * largeurTotale) / somme));
+  const diff = largeurTotale - largeurs.reduce((a, b) => a + b, 0);
+  largeurs[0] += diff;
+  return largeurs;
+};
+
+const genererDocxBytes = (demande, logoInfo) => {
+  const nomEtab = String(demande?.nom_etab || VALEUR_VIDE).toUpperCase();
+  const fokotany = getLocalisationValue(demande, "fokontany") || VALEUR_VIDE;
+  const commune = getLocalisationValue(demande, "commune") || VALEUR_VIDE;
+  const cisco = getLocalisationValue(demande, "cisco") || VALEUR_VIDE;
+  const drenUpper = String(getLocalisationValue(demande, "dren") || VALEUR_VIDE).toUpperCase();
+
+  const img = extraireImagePourDocx(logoInfo);
+
+  const logoParagraph = img
+    ? `<w:p>
+        <w:pPr>
+          <w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/>
+          <w:jc w:val="center"/>
+        </w:pPr>
+        <w:r>
+          <w:drawing>
+            <wp:inline distT="0" distB="0" distL="0" distR="0">
+              <wp:extent cx="${img.cx}" cy="${img.cy}"/>
+              <wp:effectExtent l="0" t="0" r="0" b="0"/>
+              <wp:docPr id="1" name="Logo"/>
+              <wp:cNvGraphicFramePr>
+                <a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/>
+              </wp:cNvGraphicFramePr>
+              <a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+                <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+                  <pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+                    <pic:nvPicPr>
+                      <pic:cNvPr id="0" name="logo.${img.ext}"/>
+                      <pic:cNvPicPr/>
+                    </pic:nvPicPr>
+                    <pic:blipFill>
+                      <a:blip r:embed="rIdLogo"/>
+                      <a:stretch><a:fillRect/></a:stretch>
+                    </pic:blipFill>
+                    <pic:spPr>
+                      <a:xfrm><a:off x="0" y="0"/><a:ext cx="${img.cx}" cy="${img.cy}"/></a:xfrm>
+                      <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
+                    </pic:spPr>
+                  </pic:pic>
+                </a:graphicData>
+              </a:graphic>
+            </wp:inline>
+          </w:drawing>
+        </w:r>
+      </w:p>`
+    : "";
+
+  const enteteGauche = [
+    { txt: "MINISTÈRE DE L'ÉDUCATION NATIONALE", sz: 21, after: 40 },
+    { txt: "--------------------", sz: 20, after: 80 },
+    { txt: "SECRÉTARIAT GÉNÉRAL", sz: 21, after: 40 },
+    { txt: "--------------------", sz: 20, after: 80 },
+    { txt: `DIRECTION RÉGIONALE DE L'ÉDUCATION NATIONALE DE ${drenUpper}`, sz: 21, after: 40 },
+    { txt: "--------------------", sz: 20, after: 0 },
+  ]
+    .map(
+      (l) => `<w:p>
+        <w:pPr><w:spacing w:before="0" w:after="${l.after}" w:line="280" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>
+        ${runXML(l.txt, { sz: l.sz, bold: true })}
+      </w:p>`
+    )
+    .join("");
+
+  const enteteDroite = `
+    <w:p>
+      <w:pPr><w:spacing w:before="0" w:after="200" w:line="300" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>
+      ${runXML("Projet de DECISION N° 2024          /DREN          /SP", { sz: 21, bold: true })}
+    </w:p>
+    <w:p>
+      <w:pPr><w:spacing w:before="0" w:after="0" w:line="300" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr>
+      ${runXML(`Portant l'ouverture officielle d'un (des) ${PHRASE_ETABLISSEMENTS} dans la localité désignée par le présent texte.`, { sz: 21, bold: true })}
+    </w:p>`;
+
+  const visas = [
+    "- Vu la Constitution ;",
+    "- Vu la Loi n° 2022-018 du 30 janvier 2023 portant orientation générale du système éducatif à Madagascar ;",
+    "- Vu le Décret n° 2024-007 du 04 janvier 2024 portant nomination du Premier Ministre, Chef du Gouvernement ;",
+    "- Vu le Décret n° 2024-020 du 14 janvier 2024 portant nomination des membres du Gouvernement ;",
+    "- Vu le Décret n° 2020-1025 du 26 août 2020 modifié et complété par les décrets n° 2021-547 du 19 mai 2021 et n° 2024-063 du 23 janvier 2024 fixant les attributions du Ministre de l'Éducation Nationale ainsi que l'organisation de son Ministère ;",
+    `- Vu le Décret n° 202........ du ........ portant nomination du Directeur Régional de l'Éducation Nationale de ${drenUpper} ;`,
+  ]
+    .map(
+      (v) => `<w:p>
+        <w:pPr>
+          <w:spacing w:before="60" w:after="100" w:line="310" w:lineRule="auto"/>
+          <w:ind w:left="280" w:hanging="280"/>
+          <w:jc w:val="both"/>
+        </w:pPr>
+        ${runXML(v, { sz: 23, bold: false })}
+      </w:p>`
+    )
+    .join("");
+
+  const headersTab = ["Nom de l'Établissement", "Fokontany", "Commune", "District"];
+  const rowTab = [nomEtab, fokotany, commune, cisco];
+  const colWidths = calculerLargeursColonnesDocx([headersTab, rowTab]);
+
+  const cellXML = (texte, width) => `<w:tc>
+    <w:tcPr>
+      <w:tcW w:w="${width}" w:type="dxa"/>
+      <w:tcBorders>
+        <w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+        <w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+        <w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+        <w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+      </w:tcBorders>
+      <w:tcMar>
+        <w:top w:w="100" w:type="dxa"/>
+        <w:left w:w="80" w:type="dxa"/>
+        <w:bottom w:w="100" w:type="dxa"/>
+        <w:right w:w="80" w:type="dxa"/>
+      </w:tcMar>
+      <w:vAlign w:val="center"/>
+    </w:tcPr>
+    <w:p>
+      <w:pPr><w:spacing w:before="0" w:after="0" w:line="260" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>
+      ${runXML(texte, { sz: 20, bold: false })}
+    </w:p>
+  </w:tc>`;
+
+  const documentXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document
+  xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+  xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+  xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+  xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+  <w:body>
+    ${logoParagraph}
+
+    <w:tbl>
+      <w:tblPr>
+        <w:tblW w:w="9866" w:type="dxa"/>
+        <w:tblBorders>
+          <w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        </w:tblBorders>
+        <w:tblLayout w:type="fixed"/>
+      </w:tblPr>
+      <w:tblGrid>
+        <w:gridCol w:w="4736"/>
+        <w:gridCol w:w="5130"/>
+      </w:tblGrid>
+      <w:tr>
+        <w:tc>
+          <w:tcPr>
+            <w:tcW w:w="4736" w:type="dxa"/>
+            <w:tcMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="200" w:type="dxa"/></w:tcMar>
+            <w:vAlign w:val="top"/>
+          </w:tcPr>
+          ${enteteGauche}
+        </w:tc>
+        <w:tc>
+          <w:tcPr>
+            <w:tcW w:w="5130" w:type="dxa"/>
+            <w:tcMar><w:top w:w="0" w:type="dxa"/><w:left w:w="200" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar>
+            <w:vAlign w:val="top"/>
+          </w:tcPr>
+          ${enteteDroite}
+        </w:tc>
+      </w:tr>
+    </w:tbl>
+
+    <w:p>
+      <w:pPr><w:spacing w:before="320" w:after="240" w:line="320" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>
+      ${runXML(`LE DIRECTEUR RÉGIONAL DE L'ÉDUCATION NATIONALE DE ${drenUpper}`, { sz: 23, bold: false })}
+    </w:p>
+
+    ${visas}
+
+    <w:p>
+      <w:pPr><w:spacing w:before="240" w:after="160" w:line="300" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>
+      ${runXML("SUR PROPOSITION DU CHEF DE SERVICE DE LA PLANIFICATION RÉGIONALE", { sz: 23, bold: false })}
+    </w:p>
+
+    <w:p>
+      <w:pPr><w:spacing w:before="120" w:after="240" w:line="300" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>
+      ${runXML("DÉCIDE", { sz: 28, bold: false })}
+    </w:p>
+
+    <w:p>
+      <w:pPr><w:spacing w:before="120" w:after="220" w:line="320" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr>
+      ${runXML("Article Premier :", { sz: 24, bold: true })}
+      ${runXML(` est (sont) déclaré(s) ouvert(s) officiellement le (les) ${PHRASE_ETABLISSEMENTS} ci-après, à partir de la date de la signature de la présente décision.`, { sz: 24, bold: false })}
+    </w:p>
+
+    <w:tbl>
+      <w:tblPr>
+        <w:tblW w:w="9866" w:type="dxa"/>
+        <w:tblBorders>
+          <w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+          <w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+          <w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+          <w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+          <w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+          <w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>
+        </w:tblBorders>
+        <w:tblLayout w:type="autofit"/>
+      </w:tblPr>
+      <w:tblGrid>
+        ${colWidths.map((w) => `<w:gridCol w:w="${w}"/>`).join("")}
+      </w:tblGrid>
+      <w:tr>
+        <w:trPr><w:cantSplit/><w:trHeight w:val="680" w:hRule="atLeast"/><w:tblHeader/></w:trPr>
+        ${headersTab.map((h, i) => cellXML(h, colWidths[i])).join("")}
+      </w:tr>
+      <w:tr>
+        <w:trPr><w:cantSplit/><w:trHeight w:val="620" w:hRule="atLeast"/></w:trPr>
+        ${rowTab.map((val, i) => cellXML(val, colWidths[i])).join("")}
+      </w:tr>
+    </w:tbl>
+
+    <w:p>
+      <w:pPr><w:spacing w:before="280" w:after="240" w:line="320" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr>
+      ${runXML("Article 2 :", { sz: 24, bold: true })}
+      ${runXML(" La présente décision sera enregistrée et communiquée partout où besoin sera.", { sz: 24, bold: false })}
+    </w:p>
+
+    <w:tbl>
+      <w:tblPr>
+        <w:tblW w:w="9866" w:type="dxa"/>
+        <w:tblBorders>
+          <w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+        </w:tblBorders>
+        <w:tblLayout w:type="fixed"/>
+      </w:tblPr>
+      <w:tblGrid>
+        <w:gridCol w:w="4736"/>
+        <w:gridCol w:w="5130"/>
+      </w:tblGrid>
+      <w:tr>
+        <w:trPr><w:cantSplit/></w:trPr>
+        <w:tc>
+          <w:tcPr><w:tcW w:w="4736" w:type="dxa"/></w:tcPr>
+          <w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p>
+        </w:tc>
+        <w:tc>
+          <w:tcPr><w:tcW w:w="5130" w:type="dxa"/></w:tcPr>
+          <w:p>
+            <w:pPr><w:spacing w:before="240" w:after="560" w:line="300" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>
+            ${runXML("................................, le ........................", { sz: 24, bold: false })}
+          </w:p>
+          <w:p>
+            <w:pPr><w:spacing w:before="0" w:after="0" w:line="320" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>
+            ${runXML("Le Directeur Régional", { sz: 24, bold: false })}
+            <w:r><w:br/></w:r>
+            ${runXML(`de l'Éducation Nationale de ${drenUpper}`, { sz: 24, bold: false })}
+          </w:p>
+        </w:tc>
+      </w:tr>
+    </w:tbl>
+
+    <w:sectPr>
+      <w:pgSz w:w="11906" w:h="16838"/>
+      <w:pgMar w:top="0" w:right="1020" w:bottom="850" w:left="1020" w:header="0" w:footer="567" w:gutter="0"/>
+      <w:cols w:space="708"/>
+    </w:sectPr>
+  </w:body>
+</w:document>`;
+
+  const contentTypesXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="png" ContentType="image/png"/>
+  <Default Extension="jpg" ContentType="image/jpeg"/>
+  <Default Extension="jpeg" ContentType="image/jpeg"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`;
+
+  const rootRelsXML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+  const docRelsXML = img
+    ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.${img.ext}"/>
+</Relationships>`
+    : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`;
+
+  const fichiers = [
+    { nom: "[Content_Types].xml", contenu: contentTypesXML },
+    { nom: "_rels/.rels", contenu: rootRelsXML },
+    { nom: "word/_rels/document.xml.rels", contenu: docRelsXML },
+    { nom: "word/document.xml", contenu: documentXML },
+  ];
+
+  if (img) {
+    fichiers.push({ nom: `word/media/logo.${img.ext}`, contenu: img.bytes });
+  }
+
+  return construireZip(fichiers);
+};
+
+// ============================================================
+// TÉLÉCHARGEMENT WORD (.DOCX) DU PROJET DE DÉCISION
 // Indépendant de telechargerFicheDOCX()
 // ============================================================
 
-const telechargerProjetDecision = (demande, contenu) => {
-  if (!demande || !contenu) return;
+const telechargerProjetDecision = (demande, logoInfo) => {
+  if (!demande) return;
 
   const nomEtab = nettoyerNomFichier(demande?.nom_etab);
-
   const date = new Date().toISOString().slice(0, 10);
+  const nomFichier = `Projet_Decision_Ouverture_${nomEtab}_${date}.docx`;
 
-  const nomFichier =
-    `Projet_Decision_Ouverture_${nomEtab}_${date}.doc`;
-
-  const blob = new Blob(
-    ["\ufeff", contenu],
-    {
-      type: "application/msword;charset=utf-8",
-    }
-  );
+  const docxBytes = genererDocxBytes(demande, logoInfo);
+  const blob = new Blob([docxBytes], {
+    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  });
 
   const url = URL.createObjectURL(blob);
   const lien = document.createElement("a");
@@ -588,9 +1068,9 @@ export default function BoutonProjetDecision({
 }) {
   const [modalOuverte, setModalOuverte] = useState(false);
   const [contenu, setContenu] = useState("");
-  const [logoBase64, setLogoBase64] = useState("");
+  const [logoInfo, setLogoInfo] = useState({ src: "", width: 140, height: 140 });
 
-  // Chargement du logo
+  // Chargement du logo + dimensions naturelles
   useEffect(() => {
     let annule = false;
 
@@ -607,9 +1087,24 @@ export default function BoutonProjetDecision({
         const lecteur = new FileReader();
 
         lecteur.onloadend = () => {
-          if (!annule && lecteur.result) {
-            setLogoBase64(String(lecteur.result));
-          }
+          if (annule || !lecteur.result) return;
+          const dataUrl = String(lecteur.result);
+          const image = new Image();
+          image.onload = () => {
+            if (!annule) {
+              setLogoInfo({
+                src: dataUrl,
+                width: image.naturalWidth || 140,
+                height: image.naturalHeight || 140,
+              });
+            }
+          };
+          image.onerror = () => {
+            if (!annule) {
+              setLogoInfo({ src: dataUrl, width: 140, height: 140 });
+            }
+          };
+          image.src = dataUrl;
         };
 
         lecteur.readAsDataURL(blob);
@@ -630,20 +1125,21 @@ export default function BoutonProjetDecision({
   );
 
   const afficher =
+    Boolean(demande) &&
     analyseValidee === true &&
-    (niveauKey === "primaire" || niveauKey === "college");
+    ["prescolaire", "primaire", "college"].includes(niveauKey);
 
   if (!afficher) return null;
 
   const ouvrir = () => {
-    const html = genererProjetDecision(demande, logoBase64);
+    const html = genererProjetDecision(demande, logoInfo.src);
 
     setContenu(html);
     setModalOuverte(true);
   };
 
   const telecharger = () => {
-    telechargerProjetDecision(demande, contenu);
+    telechargerProjetDecision(demande, logoInfo);
   };
 
   const imprimer = () => {
@@ -656,7 +1152,7 @@ export default function BoutonProjetDecision({
         type="button"
         size="sm"
         onClick={ouvrir}
-        className="gap-1.5 h-8 shadow-sm font-medium bg-slate-800 hover:bg-slate-900 text-white transition-colors"
+        className="gap-1.5 h-8 shadow-sm font-medium bg-sky-600 hover:bg-sky-700 text-white transition-colors"
         title="Projet de décision d'ouverture"
       >
         <Gavel className="h-3.5 w-3.5" />
@@ -671,7 +1167,7 @@ export default function BoutonProjetDecision({
 
           <DialogHeader className="border-b px-6 py-5 shrink-0 bg-white dark:bg-slate-950 space-y-0">
             <div className="flex items-start gap-3 pr-8">
-              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-sky-600">
                 <Gavel className="h-4 w-4 text-white" />
               </div>
 
@@ -709,7 +1205,7 @@ export default function BoutonProjetDecision({
               size="sm"
               onClick={telecharger}
               disabled={!contenu}
-              className="gap-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white"
+              className="gap-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white"
             >
               <FileDown className="h-4 w-4" />
               Télécharger Word

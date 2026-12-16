@@ -89,10 +89,10 @@ const nettoyerChaine = (chaine) => {
     .toUpperCase();
 };
 
-const estFichierValide = (codePiece, nomEtab, fichier) => {
+const estFichierValide = (nomPiece, nomEtab, fichier) => {
   if (!fichier) return false;
-  const nomFichierSansExt = fichier.name.split(".")[0];
-  const attendu = nettoyerChaine(`${codePiece}_${nomEtab}`);
+  const nomFichierSansExt = fichier.name.replace(/\.[^.]+$/, "");
+  const attendu = nettoyerChaine(`${nomPiece}_${nomEtab}`);
   const reel = nettoyerChaine(nomFichierSansExt);
   return reel.includes(attendu);
 };
@@ -920,9 +920,9 @@ export function useDemandeOuvertureLogic() {
     const nomEtab = form.nom_etab || "etablissement";
     const estFiche = piece.code === "fiche_technique";
 
-    const erreurNom = estFichierValide(piece.code, nomEtab, file)
+    const erreurNom = estFichierValide(piece.nom, nomEtab, file)
       ? ""
-      : `Renommer votre fichier en : "${piece.code}_${nomEtab}".`;
+      : `Renommer votre fichier en : "${piece.nom}_${nomEtab}".`;
 
     setPieces((liste) =>
       liste.map((p, i) =>
@@ -1488,8 +1488,8 @@ export function useDemandeOuvertureLogic() {
           }
         }
 
-        if (!message && !estFichierValide(piece.code, nomEtab, piece.fichier)) {
-          message = `Renommer votre fichier en : "${piece.code}_${nomEtab}".`;
+        if (!message && !estFichierValide(piece.nom, nomEtab, piece.fichier)) {
+          message = `Renommer votre fichier en : "${piece.nom}_${nomEtab}".`;
         }
 
         if (message) errors.push({ field: `piece.${index}`, message });

@@ -606,14 +606,29 @@ function FondTuiles({ fondKey, avecCapture }) {
   );
 }
 
+const getNomNouvelEtablissement = (item) => {
+  if (!item) return "";
+  const candidats = [
+    item?.nom_etab,
+    item?.NOM_ETAB,
+    item?.nom_etablissement,
+    item?.NOM_ETABLISSEMENT,
+    item?.nom_ecole,
+    item?.NOM_ECOLE,
+    item?.etablissement?.nom_etab,
+    item?.etablissement?.NOM_ETAB,
+    item?.etablissement?.nom,
+  ];
+  const nom = candidats.find(
+    (v) => v !== null && v !== undefined && String(v).trim() !== "" && String(v).trim() !== "—"
+  );
+  return nom ? String(nom).trim() : "";
+};
+
 const getMapPointLabel = (item, niveauKey, type, demandeContext = {}) => {
   if (type === "nouveau") {
-    const main = getNomAireItem({
-      ...item,
-      nom_etab: item?.nom_etab ?? item?.NOM_ETAB ?? item?.nom_etablissement,
-    });
     return {
-      main: main === "Lieu sans nom fourni par l'API" ? "Nouvel établissement" : main,
+      main: getNomNouvelEtablissement(item) || "Nouvel établissement",
       secondary: "",
     };
   }
@@ -762,7 +777,8 @@ export default function DemandeLocalisationMap({
     ...voisins.map(({ position }) => ({ center: position, rKm: rayonNormeKm })),
   ];
 
-  const nomNouveau = zoneProposee?.aUnNom ? zoneProposee.nom : (demande?.nom_etab || "Nouvel établissement");
+  const nomEtablissementNouveau = getNomNouvelEtablissement(demande);
+  const nomNouveau = zoneProposee?.aUnNom ? zoneProposee.nom : (nomEtablissementNouveau || "Nouvel établissement");
 
   const voronoi = useMemo(() => {
     if (!modeVoronoi || !futurePosition || !afficherAnalyseSpatiale) return null;
@@ -1023,7 +1039,7 @@ export default function DemandeLocalisationMap({
                   titre="Nouvel établissement"
                   couleur="#ca8a04"
                   lignes={[
-                    ["NOM", demande?.nom_etab || "—"],
+                    ["NOM", nomEtablissementNouveau || "—"],
                     ["NIVEAU", niveauLabel],
                     ["VILLAGE", getLocalisationValue(demande, "village")],
                     ["FOKONTANY", getLocalisationValue(demande, "fokontany")],
@@ -1041,7 +1057,7 @@ export default function DemandeLocalisationMap({
               zIndexOffset={1000}
               icon={createLabeledMapIcon(
                 COULEUR_ZONE_PROPOSEE, null, "",
-                zoneProposee.nom || `Zone proposée (${demande?.nom_etab || "Nouvel établissement"})`,
+                zoneProposee.nom || `Zone proposée (${nomEtablissementNouveau || "Nouvel établissement"})`,
                 remplaceVillage ? "Zone éligible" : "Zone éligible proposée",
                 12, 280, "dot", avecCapture, echelleTexte,
                 true
@@ -1173,7 +1189,7 @@ export default function DemandeLocalisationMap({
           style={{ ...(avecCapture ? { transform: `scale(${echelleTexte})`, transformOrigin: "top left" } : {}) }}
         >
           <div className="text-xs md:text-sm font-black uppercase leading-tight text-foreground whitespace-nowrap">Analyse spatiale de l'implantation du nouveau {niveauLabel}</div>
-          <div className="text-[11px] md:text-xs font-bold uppercase text-muted-foreground whitespace-nowrap">{zoneProposee && zoneProposee.aUnNom ? zoneProposee.nom : (demande?.nom_etab || "Établissement")}</div>
+          <div className="text-[11px] md:text-xs font-bold uppercase text-muted-foreground whitespace-nowrap">{zoneProposee && zoneProposee.aUnNom ? zoneProposee.nom : (nomEtablissementNouveau || "Établissement")}</div>
         </div>
 
         <style>{`
