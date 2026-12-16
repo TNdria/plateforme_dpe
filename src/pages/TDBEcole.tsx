@@ -219,7 +219,7 @@ const TDBEcole = () => {
     const e = tdbData.ecole, z = tdbData.zap, c = tdbData.cisco;
     const anneeDisplay = `${tdbData.annee - 1}-${tdbData.annee}`;
     const etabLabel = selectedNiveau === 'college' ? 'CEG' : selectedNiveau === 'lycee' ? 'Lycée' : 'École';
-    const labels = [etabLabel, 'ZAP', 'CISCO'];
+    const labels = [`Votre ${etabLabel.toUpperCase()}`, 'Votre ZAP', 'Votre CISCO'];
 
     const abCalc = (lvl: any, from: string, to: string, redFrom: string, redTo: string) => {
       const eF = Number(lvl.ressources[from] || 0), eT = Number(lvl.ressources[to] || 0);
@@ -245,7 +245,7 @@ const TDBEcole = () => {
                   Ministère de l'Éducation Nationale
                 </td>
                 <td style={{ width: '32%', textAlign: 'center', border: 'none', padding: '6px 4px 0 4px', verticalAlign: 'middle' }}>
-                  <div style={{ fontSize: '13px', fontWeight: 'bold' }}>TABLEAU DU BORD {anneeDisplay}</div>
+                  <div style={{ fontSize: '13px', fontWeight: 'bold' }}>TABLEAU DE BORD {selectedNiveau === 'college' ? 'DU COLLÈGE' : selectedNiveau === 'lycee' ? 'DU LYCÉE' : "DE L'ÉCOLE"} : {anneeDisplay}</div>
                 </td>
                 <td style={{ width: '22%', border: 'none', padding: '6px 4px 0 8px', fontSize: '10px', lineHeight: '1.5', verticalAlign: 'top' }}>
                   <div>DREN : <b>{tdbData.names.DREN || ''}</b></div>
@@ -258,7 +258,7 @@ const TDBEcole = () => {
               </tr>
               <tr>
                 <td colSpan={2} style={{ border: 'none', padding: '2px 8px 6px 8px', fontSize: '10px', fontWeight: 'bold' }}>
-                  Etablissement : <span style={{ fontWeight: 'normal' }}>{tdbData.names.NOM_ETAB || ''}</span>
+                  {selectedNiveau === 'primaire' ? 'École' : etabLabel} : <span style={{ fontWeight: 'normal' }}>{tdbData.names.NOM_ETAB || ''}</span>
                 </td>
                 <td style={{ border: 'none', padding: '2px 4px 6px 4px', fontSize: '10px', fontWeight: 'bold', textAlign: 'center' }}>
                   Code : <span style={{ fontWeight: 'normal' }}>{tdbData.names.CODE_ETAB || ''}</span>
@@ -299,15 +299,15 @@ const TDBEcole = () => {
                         };
                         const rows = rowsByNiveau[selectedNiveau];
                         const lastKey = selectedNiveau === 'primaire' ? 't5' : selectedNiveau === 'college' ? 't4' : 't3';
-                        const ensembleRow: [string,string,string,string,string] = ['Ensemble','eff_t1',`eff_${lastKey}`,'red_t1',`red_${lastKey}`];
+                        const ensembleRow: [string,string,string,string,string] = ['Sur le cycle','eff_t1',`eff_${lastKey}`,'red_t1',`red_${lastKey}`];
                         return [...rows, ensembleRow].map(([label, f, t, rf, rt]) => {
                         const eV = abCalc(e, f, t, rf, rt), zV = abCalc(z, f, t, rf, rt);
                         return (
                           <tr key={label}>
                             <td style={s.td}>{label}</td>
-                            <td className={tdbCellClass(abFmt(e, f, t, rf, rt), { indicator: 'abandon', section: 'resultats' })} style={{ ...s.td, textAlign: 'right', ...manq(abFmt(e, f, t, rf, rt)) }}>{abFmt(e, f, t, rf, rt)}</td>
-                            <td className={tdbCellClass(abFmt(z, f, t, rf, rt), { indicator: 'abandon', section: 'resultats' })} style={{ ...s.td, textAlign: 'right', ...manq(abFmt(z, f, t, rf, rt)) }}>{abFmt(z, f, t, rf, rt)}</td>
-                            <td className={tdbCellClass(abFmt(c, f, t, rf, rt), { indicator: 'abandon', section: 'resultats' })} style={{ ...s.td, textAlign: 'right', ...manq(abFmt(c, f, t, rf, rt)) }}>{abFmt(c, f, t, rf, rt)}</td>
+                            <td className={tdbCellClass(abFmt(e, f, t, rf, rt), { indicator: 'abandon', section: 'resultats', allowAttention: true })} style={{ ...s.td, textAlign: 'right', ...manq(abFmt(e, f, t, rf, rt)) }}>{abFmt(e, f, t, rf, rt)}</td>
+                            <td className={tdbCellClass(abFmt(z, f, t, rf, rt), { indicator: 'abandon', section: 'resultats', allowAttention: false })} style={{ ...s.td, textAlign: 'right', ...manq(abFmt(z, f, t, rf, rt)) }}>{abFmt(z, f, t, rf, rt)}</td>
+                            <td className={tdbCellClass(abFmt(c, f, t, rf, rt), { indicator: 'abandon', section: 'resultats', allowAttention: false })} style={{ ...s.td, textAlign: 'right', ...manq(abFmt(c, f, t, rf, rt)) }}>{abFmt(c, f, t, rf, rt)}</td>
                           </tr>
                         );
                       });
@@ -324,7 +324,7 @@ const TDBEcole = () => {
                     <tbody>
                       {(() => {
                         const redRowsByNiveau: Record<string, Array<[string, number]>> = {
-                          primaire: [['T1',1],['T2',2],['T3',3],['T4',4]],
+                          primaire: [['T1',1],['T2',2],['T3',3],['T4',4],['T5',5]],
                           college: [['T6',1],['T7',2],['T8',3],['T9',4]],
                           lycee:   [['2nde',1],['1ère',2],['Tle',3]],
                         };
@@ -334,9 +334,9 @@ const TDBEcole = () => {
                         return (
                           <tr key={label}>
                             <td style={s.td}>{label}</td>
-                            <td className={tdbCellClass(pct(e.ressources[`red_t${idx}`], e.ressources[`eff_t${idx}`]), { indicator: 'redoublement', section: 'resultats' })} style={{ ...s.td, textAlign: 'right' }}>{pct(e.ressources[`red_t${idx}`], e.ressources[`eff_t${idx}`])}</td>
-                            <td className={tdbCellClass(pct(z.ressources[`red_t${idx}`], z.ressources[`eff_t${idx}`]), { indicator: 'redoublement', section: 'resultats' })} style={{ ...s.td, textAlign: 'right' }}>{pct(z.ressources[`red_t${idx}`], z.ressources[`eff_t${idx}`])}</td>
-                            <td className={tdbCellClass(pct(c.ressources[`red_t${idx}`], c.ressources[`eff_t${idx}`]), { indicator: 'redoublement', section: 'resultats' })} style={{ ...s.td, textAlign: 'right' }}>{pct(c.ressources[`red_t${idx}`], c.ressources[`eff_t${idx}`])}</td>
+                            <td className={tdbCellClass(pct(e.ressources[`red_t${idx}`], e.ressources[`eff_t${idx}`]), { indicator: 'redoublement', section: 'resultats', allowAttention: true })} style={{ ...s.td, textAlign: 'right' }}>{pct(e.ressources[`red_t${idx}`], e.ressources[`eff_t${idx}`])}</td>
+                            <td className={tdbCellClass(pct(z.ressources[`red_t${idx}`], z.ressources[`eff_t${idx}`]), { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...s.td, textAlign: 'right' }}>{pct(z.ressources[`red_t${idx}`], z.ressources[`eff_t${idx}`])}</td>
+                            <td className={tdbCellClass(pct(c.ressources[`red_t${idx}`], c.ressources[`eff_t${idx}`]), { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...s.td, textAlign: 'right' }}>{pct(c.ressources[`red_t${idx}`], c.ressources[`eff_t${idx}`])}</td>
                           </tr>
                         );
                       });
@@ -366,10 +366,10 @@ const TDBEcole = () => {
                           return f < g ? 'f' : 'g';
                         };
                         return (<>
-                          <tr><td style={s.td}>Garçons</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(ret(l, `eff_${lastT}_g`, 'eff_t1_g'), { indicator: 'retention', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{ret(l, `eff_${lastT}_g`, 'eff_t1_g')}</td>)}</tr>
-                          <tr><td style={s.td}>Filles</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(ret(l, `eff_${lastT}_f`, 'eff_t1_f'), { indicator: 'retention', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{ret(l, `eff_${lastT}_f`, 'eff_t1_f')}</td>)}</tr>
-                          <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(pct(l.ressources?.[`eff_${lastT}`], l.ressources?.eff_t1), { indicator: 'retention', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{pct(l.ressources?.[`eff_${lastT}`], l.ressources?.eff_t1)}</td>)}</tr>
-                          <tr><td style={s.td}>Disparité aux dépens des</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center', padding: 8 }}><DisparityIcon kind={depens(l)} /></td>)}</tr>
+                          <tr><td style={s.td}>Garçon</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(ret(l, `eff_${lastT}_g`, 'eff_t1_g'), { indicator: 'retention', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right' }}>{ret(l, `eff_${lastT}_g`, 'eff_t1_g')}</td>)}</tr>
+                          <tr><td style={s.td}>Fille</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(ret(l, `eff_${lastT}_f`, 'eff_t1_f'), { indicator: 'retention', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right' }}>{ret(l, `eff_${lastT}_f`, 'eff_t1_f')}</td>)}</tr>
+                          <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(pct(l.ressources?.[`eff_${lastT}`], l.ressources?.eff_t1), { indicator: 'retention', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right' }}>{pct(l.ressources?.[`eff_${lastT}`], l.ressources?.eff_t1)}</td>)}</tr>
+                          <tr><td style={s.td}>Disparité au dépens de</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center', padding: 8 }}><DisparityIcon kind={depens(l)} /></td>)}</tr>
                         </>);
                       })()}
                     </tbody>
@@ -377,7 +377,10 @@ const TDBEcole = () => {
                 </td>
                 <td style={{ width: '50%', verticalAlign: 'top', paddingLeft: '2px' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
-                    <thead><tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="redGenre">Pourcentage de Redoublants par genre</IndicatorFormula></th></tr></thead>
+                    <thead>
+                      <tr style={s.gris}><th colSpan={4} style={s.th}><IndicatorFormula formulaKey="redGenre">Pourcentage des redoublants par genre</IndicatorFormula></th></tr>
+                      <tr><th style={{ ...s.th, width: '34%' }}>Niveau</th>{labels.map(l => <th key={l} style={{ ...s.th, width: '22%', fontSize: '9px' }}>{l}</th>)}</tr>
+                    </thead>
                     <tbody>
                       {(() => {
                         const rValG = (lvl: any) => pctVal(lvl.ressources?.red_g, lvl.ressources?.nbr_eleve_g);
@@ -391,10 +394,10 @@ const TDBEcole = () => {
                           return f > g ? 'f' : 'g';
                         };
                         return (<>
-                          <tr><td style={s.td}>Garçons</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(rG(l), { indicator: 'redoublement', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{rG(l)}</td>)}</tr>
-                          <tr><td style={s.td}>Filles</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(rF(l), { indicator: 'redoublement', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{rF(l)}</td>)}</tr>
-                          <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(rE(l), { indicator: 'redoublement', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'right' }}>{rE(l)}</td>)}</tr>
-                          <tr><td style={s.td}>Disparité aux dépens des</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center', padding: 8 }}><DisparityIcon kind={depensRed(l)} /></td>)}</tr>
+                          <tr><td style={s.td}>Garçon</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(rG(l), { indicator: 'redoublement', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right' }}>{rG(l)}</td>)}</tr>
+                          <tr><td style={s.td}>Fille</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(rF(l), { indicator: 'redoublement', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right' }}>{rF(l)}</td>)}</tr>
+                          <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(rE(l), { indicator: 'redoublement', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right' }}>{rE(l)}</td>)}</tr>
+                          <tr><td style={s.td}>Disparité au dépens de</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center', padding: 8 }}><DisparityIcon kind={depensRed(l)} /></td>)}</tr>
                         </>);
                       })()}
                     </tbody>
@@ -430,12 +433,10 @@ const TDBEcole = () => {
                       : [
                           ['Malagasy', 'sm_mlg', 'mlg_sup10'],
                           ['Français', 'sm_frs', 'frs_sup10'],
-                          ['Mathématiques', 'sm_mths', 'mths_sup10'],
+                          ['Mathématique', 'sm_mths', 'mths_sup10'],
                           ['-Opération', 'sm_mths_operation', 'op_sup10', true],
                           ['-Problème', 'sm_mths_probleme', 'prob_sup10', true],
-                          ['Histoire', 'sm_histoire', 'histoire_sup10'],
-                          ['Géographie', 'sm_geographie', 'geographie_sup10'],
-                          ['SVT', 'sm_svt', 'svt_sup10'],
+                          ['Autres matières', 'sm_autres', 'autres_sup10'],
                         ];
                 const smFmt = (v: any) => { const n = Number(v); return isNaN(n) || n === 0 ? '-' : n.toFixed(1); };
                 const noteFmt = (sup: any, examData: any) => {
@@ -484,7 +485,7 @@ const TDBEcole = () => {
                         <th style={{ ...s.th, width: '22%' }} rowSpan={2} colSpan={2}>Matières</th>
                         {labels.map(l => <th key={l} style={s.th} colSpan={2}>{l}</th>)}
                       </tr>
-                      <tr>{labels.flatMap(l => ([<td key={`${l}sm`} style={{ ...s.td, textAlign: 'center' }}><b>SM</b></td>, <td key={`${l}n`} style={{ ...s.td, textAlign: 'center' }}><b>&gt;= 10</b></td>]))}</tr>
+                      <tr>{labels.flatMap(l => ([<td key={`${l}sm`} style={{ ...s.td, textAlign: 'center' }}><b>SM</b></td>, <td key={`${l}n`} style={{ ...s.td, textAlign: 'center' }}><b>Note &gt;= 10</b></td>]))}</tr>
                     </thead>
                     <tbody>
                       {subjects.map(([label, smKey, noteKey, isSub]) => (
@@ -493,8 +494,8 @@ const TDBEcole = () => {
                           {[e, z, c].map((lvl, i) => {
                             const x = lvl?.[examKey] || {};
                             return [
-                              <td className={tdbCellClass(smFmt(x[smKey]), { indicator: 'score', section: 'resultats' })} key={`${i}sm`} style={{ ...s.td, textAlign: 'center', ...manq(smFmt(x[smKey])) }}>{smFmt(x[smKey])}</td>,
-                              <td className={tdbCellClass(noteFmt(x[noteKey], x), { indicator: '', section: 'resultats' })} key={`${i}n`} style={{ ...s.td, textAlign: 'center', ...manq(noteFmt(x[noteKey], x)) }}>{noteFmt(x[noteKey], x)}</td>,
+                              <td className={tdbCellClass(smFmt(x[smKey]), { indicator: 'score', section: 'resultats', allowAttention: i === 0 })} key={`${i}sm`} style={{ ...s.td, textAlign: 'center', ...manq(smFmt(x[smKey])) }}>{smFmt(x[smKey])}</td>,
+                              <td className={tdbCellClass(noteFmt(x[noteKey], x), { indicator: '', section: 'resultats', allowAttention: i === 0 })} key={`${i}n`} style={{ ...s.td, textAlign: 'center', ...manq(noteFmt(x[noteKey], x)) }}>{noteFmt(x[noteKey], x)}</td>,
                             ];
                           })}
                         </tr>
@@ -504,14 +505,14 @@ const TDBEcole = () => {
 
                   <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '4px' }} border={1} cellPadding={1} cellSpacing={0}>
                     <thead>
-                      <tr style={s.gris}><th colSpan={4} style={s.th}> <IndicatorFormula formulaKey="admission">{`Pourcentage des admis au ${examLabel}`}</IndicatorFormula></th></tr>
+                      <tr style={s.gris}><th colSpan={4} style={s.th}> <IndicatorFormula formulaKey="admission">{`Pourcentage des admis au ${examLabel}${selectedNiveau === 'primaire' ? ' (admis/inscrit en CM2)' : ''}`}</IndicatorFormula></th></tr>
                       <tr><th style={{ ...s.th, width: '34%' }}>Genre</th>{labels.map(l => <th key={l} style={{ ...s.th, width: '22%', fontSize: '9px' }}>{l}</th>)}</tr>
                     </thead>
                     <tbody>
-                      <tr><td style={s.td}>Garçons</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(gP(l), { indicator: 'admis', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'center' }}>{gP(l)}</td>)}</tr>
-                      <tr><td style={s.td}>Filles</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(fP(l), { indicator: 'admis', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'center' }}>{fP(l)}</td>)}</tr>
-                      <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(eP(l), { indicator: 'admis', section: 'resultats' })} key={i} style={{ ...s.td, textAlign: 'center' }}>{eP(l)}</td>)}</tr>
-                      <tr><td style={s.td}>Disparité aux dépens des</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center', padding: 8 }}><DisparityIcon kind={depensAdmis(l)} /></td>)}</tr>
+                      <tr><td style={s.td}>Garçon</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(gP(l), { indicator: 'admis', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'center' }}>{gP(l)}</td>)}</tr>
+                      <tr><td style={s.td}>Fille</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(fP(l), { indicator: 'admis', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'center' }}>{fP(l)}</td>)}</tr>
+                      <tr><td style={s.td}>Ensemble</td>{[e, z, c].map((l, i) => <td className={tdbCellClass(eP(l), { indicator: 'admis', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'center' }}>{eP(l)}</td>)}</tr>
+                      <tr><td style={s.td}>Disparité au dépens de</td>{[e, z, c].map((l, i) => <td key={i} style={{ ...s.td, textAlign: 'center', padding: 8 }}><DisparityIcon kind={depensAdmis(l)} /></td>)}</tr>
                     </tbody>
                   </table>
                   {selectedNiveau === 'lycee' && (
@@ -525,30 +526,30 @@ const TDBEcole = () => {
           </tr></tbody>
         </table>
 
-        {/* RESSOURCES SCOLAIRES */}
-        <div style={s.titre}>RESSOURCES SCOLAIRES</div>
+        {/* RESSOURCES */}
+        <div style={s.titre}>RESSOURCES</div>
         <table style={{ width: '100%', borderCollapse: 'collapse' }} cellSpacing={0}>
           <tbody><tr>
             <td style={{ width: '50%', verticalAlign: 'top', paddingRight: '4px' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
-                <thead><tr><th style={{ ...s.th, width: '46%' }}>Ressources</th>{labels.map(l => <th key={l} style={{ ...s.gris, ...s.th, width: '18%' }}>{l}</th>)}</tr></thead>
+                <thead><tr><th style={{ ...s.th, width: '46%' }}></th>{labels.map(l => <th key={l} style={{ ...s.gris, ...s.th, width: '18%' }}>{l}</th>)}</tr></thead>
                 <tbody>
                   {[
                     ["Nombre d'élèves", [fmt(e.ressources?.nbr_eleve), fmt(z.ressources?.nbr_eleve), fmt(c.ressources?.nbr_eleve)]],
-                    ["Enseignants en classe", [fmt(e.personnel?.pers_en_classe), fmt(z.personnel?.pers_en_classe), fmt(c.personnel?.pers_en_classe)]],
-                    ["Fonctionnaires", [fmt(e.personnel?.fonctionnaire), fmt(z.personnel?.fonctionnaire), fmt(c.personnel?.fonctionnaire)]],
+                    ["Nombre d’enseignant en classe", [fmt(e.personnel?.pers_en_classe), fmt(z.personnel?.pers_en_classe), fmt(c.personnel?.pers_en_classe)]],
+                    ["Fonctionnaire et contractuels", [fmt(e.personnel?.fonctionnaire), fmt(z.personnel?.fonctionnaire), fmt(c.personnel?.fonctionnaire)]],
                     ["FRAM subventionnés", [fmt(e.personnel?.sub), fmt(z.personnel?.sub), fmt(c.personnel?.sub)]],
                     ["FRAM non subventionnés", [fmt(e.personnel?.non_sub), fmt(z.personnel?.non_sub), fmt(c.personnel?.non_sub)]],
-                    [selectedNiveau === 'college' ? 'Nombre de sections' : 'Classes pédagogiques', [fmt(e.sections?.nbr_section), fmt(z.sections?.nbr_section), fmt(c.sections?.nbr_section)]],
+                    [selectedNiveau === 'college' ? 'Nombre de sections' : 'Nombre de classes pédagogiques', [fmt(e.sections?.nbr_section), fmt(z.sections?.nbr_section), fmt(c.sections?.nbr_section)]],
                   ].map(([label, vals]: any) => (
-                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
 
               {/* Contexte / Environnements scolaires */}
               <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '3px' }} border={1} cellPadding={1} cellSpacing={0}>
-                <thead><tr style={s.gris}><th colSpan={4} style={s.th}>{selectedNiveau === 'college' ? 'Environnements scolaires (Contexte)' : 'Contexte'}</th></tr></thead>
+                <thead><tr style={s.gris}><th style={{ ...s.th, width: '46%' }}></th>{labels.map(l => <th key={l} style={{ ...s.th, width: '18%' }}>{l}</th>)}</tr></thead>
                 <tbody>
                   {(selectedNiveau === 'college' ? [
                     ['Salles & équipements TICE', [pct(e.ressources?.etab_tice, e.ressources?.nbr_etab, 0), pct(z.ressources?.etab_tice, z.ressources?.nbr_etab, 0), pct(c.ressources?.etab_tice, c.ressources?.nbr_etab, 0)]],
@@ -562,7 +563,7 @@ const TDBEcole = () => {
                     ["Existence de l'électricité / Pourcentage d'écoles avec électricité", [schoolPresence(e.ressources?.etab_elec), pct(z.ressources?.etab_elec, z.ressources?.nbr_etab), pct(c.ressources?.etab_elec, c.ressources?.nbr_etab)]],
                     ["Nombre d'enfants déscolarisés et non scolarisés", ['-', '-', '-']],
                   ]).map(([label, vals]: any) => (
-                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
@@ -571,7 +572,7 @@ const TDBEcole = () => {
             {/* RIGHT - Ratios / Conditions d'apprentissage */}
             <td style={{ width: '50%', verticalAlign: 'top', paddingLeft: '4px' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }} border={1} cellPadding={1} cellSpacing={0}>
-                <thead><tr><th style={{ ...s.th, width: '46%' }}>{selectedNiveau === 'college' ? "Conditions d'apprentissage" : 'Indicateurs'}</th>{labels.map(l => <th key={l} style={{ ...s.gris, ...s.th, width: '18%' }}>{l}</th>)}</tr></thead>
+                <thead><tr><th style={{ ...s.th, width: '46%' }}></th>{labels.map(l => <th key={l} style={{ ...s.gris, ...s.th, width: '18%' }}>{l}</th>)}</tr></thead>
                 <tbody>
                   {(selectedNiveau === 'college' ? [
                     ["Nombre d'élèves par enseignant", [ratio(e.ressources?.nbr_eleve, e.personnel?.pers_en_classe), ratio(z.ressources?.nbr_eleve, z.personnel?.pers_en_classe), ratio(c.ressources?.nbr_eleve, c.personnel?.pers_en_classe)]],
@@ -582,18 +583,26 @@ const TDBEcole = () => {
                     ["Nombre d'élèves par Latrine pour filles", [ratio(e.ressources?.nbr_eleve_f, e.places?.latrines_fille), ratio(z.ressources?.nbr_eleve_f, z.places?.latrines_fille), ratio(c.ressources?.nbr_eleve_f, c.places?.latrines_fille)]],
                     ["% Élèves vivants à plus de 5km", [pct(e.ressources?.eleve_5km, e.ressources?.nbr_eleve), pct(z.ressources?.eleve_5km, z.ressources?.nbr_eleve), pct(c.ressources?.eleve_5km, c.ressources?.nbr_eleve)]],
                   ] : [
-                    ['Élèves/maître', [ratio(e.ressources?.nbr_eleve, e.personnel?.pers_en_classe), ratio(z.ressources?.nbr_eleve, z.personnel?.pers_en_classe), ratio(c.ressources?.nbr_eleve, c.personnel?.pers_en_classe)]],
-                    ['% sans diplôme péd.', [pctSansDiplome(e.personnel), pctSansDiplome(z.personnel), pctSansDiplome(c.personnel)]],
-                    ['Classes/salle', [ratio(e.sections?.nbr_section, e.sections?.nbr_sdc), ratio(z.sections?.nbr_section, z.sections?.nbr_sdc), ratio(c.sections?.nbr_section, c.sections?.nbr_sdc)]],
-                    ["Nombre d'élèves par place", [ratio(e.ressources?.nbr_eleve, e.places?.places_assises), ratio(z.ressources?.nbr_eleve, z.places?.places_assises), ratio(c.ressources?.nbr_eleve, c.places?.places_assises)]],
-                    ["Nombre d'élèves par latrine", [ratio(e.ressources?.nbr_eleve, e.places?.latrines), ratio(z.ressources?.nbr_eleve, z.places?.latrines), ratio(c.ressources?.nbr_eleve, c.places?.latrines)]],
-                    ['Nombre de filles par latrine fille', [ratio(e.ressources?.nbr_eleve_f, e.places?.latrines_fille), ratio(z.ressources?.nbr_eleve_f, z.places?.latrines_fille), ratio(c.ressources?.nbr_eleve_f, c.places?.latrines_fille)]],
-                    ["Nombre d'élèves par manuel Malagasy", [ratio(e.ressources?.nbr_eleve, e.manuels?.malagasy), ratio(z.ressources?.nbr_eleve, z.manuels?.malagasy), ratio(c.ressources?.nbr_eleve, c.manuels?.malagasy)]],
-                    ["Nombre d'élèves par manuel Mathématiques", [ratio(e.ressources?.nbr_eleve, e.manuels?.maths), ratio(z.ressources?.nbr_eleve, z.manuels?.maths), ratio(c.ressources?.nbr_eleve, c.manuels?.maths)]],
-                    ["Nombre d'élèves par manuel Français", [ratio(e.ressources?.nbr_eleve, e.manuels?.francais), ratio(z.ressources?.nbr_eleve, z.manuels?.francais), ratio(c.ressources?.nbr_eleve, c.manuels?.francais)]],
-                    ['Caisse école par élève', [ratio(e.ressources?.caisse_ecole, e.ressources?.nbr_eleve), ratio(z.ressources?.caisse_ecole, z.ressources?.nbr_eleve), ratio(c.ressources?.caisse_ecole, c.ressources?.nbr_eleve)]],
+                    ["Nombre d'élèves par maître", [ratio(e.ressources?.nbr_eleve, e.personnel?.pers_en_classe), ratio(z.ressources?.nbr_eleve, z.personnel?.pers_en_classe), ratio(c.ressources?.nbr_eleve, c.personnel?.pers_en_classe)]],
+                    ["Pourcentage des enseignants n'ayant pas de diplôme pédagogique", [pctSansDiplome(e.personnel), pctSansDiplome(z.personnel), pctSansDiplome(c.personnel)]],
+                    ['Rapport classes pédagogiques par salle définitive', [ratio(e.sections?.nbr_section, e.sections?.nbr_sdc), ratio(z.sections?.nbr_section, z.sections?.nbr_sdc), ratio(c.sections?.nbr_section, c.sections?.nbr_sdc)]],
+                    ["Nombre d'élèves par place assise", [ratio(e.ressources?.nbr_eleve, e.places?.places_assises), ratio(z.ressources?.nbr_eleve, z.places?.places_assises), ratio(c.ressources?.nbr_eleve, c.places?.places_assises)]],
+                    ["Nombre d'élèves par Latrine", [ratio(e.ressources?.nbr_eleve, e.places?.latrines), ratio(z.ressources?.nbr_eleve, z.places?.latrines), ratio(c.ressources?.nbr_eleve, c.places?.latrines)]],
+                    ['Nombre de filles par latrine pour filles', [ratio(e.ressources?.nbr_eleve_f, e.places?.latrines_fille), ratio(z.ressources?.nbr_eleve_f, z.places?.latrines_fille), ratio(c.ressources?.nbr_eleve_f, c.places?.latrines_fille)]],
+                    ["Nombre d'élèves par manuel - Malagasy", [ratio(e.ressources?.nbr_eleve, e.manuels?.malagasy), ratio(z.ressources?.nbr_eleve, z.manuels?.malagasy), ratio(c.ressources?.nbr_eleve, c.manuels?.malagasy)]],
+                    ['-Mathématique', [ratio(e.ressources?.nbr_eleve, e.manuels?.maths), ratio(z.ressources?.nbr_eleve, z.manuels?.maths), ratio(c.ressources?.nbr_eleve, c.manuels?.maths)]],
+                    ['-Français', [ratio(e.ressources?.nbr_eleve, e.manuels?.francais), ratio(z.ressources?.nbr_eleve, z.manuels?.francais), ratio(c.ressources?.nbr_eleve, c.manuels?.francais)]],
                   ]).map(([label, vals]: any) => (
-                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                  ))}
+                  <tr style={s.gris}><th style={{ ...s.th, textAlign: 'left' }}>Ressources financières par élèves</th>{labels.map(l => <th key={l} style={s.th}></th>)}</tr>
+                  {[
+                    ['Caisse école', [e, z, c].map(l => ratio(l.ressources?.caisse_ecole, l.ressources?.nbr_eleve, 0))],
+                    ['Subventions', [e, z, c].map(l => ratio(l.finances?.subvention, l.ressources?.nbr_eleve, 0))],
+                    ['Cotisation FRAM', [e, z, c].map(l => ratio(l.finances?.fram, l.ressources?.nbr_eleve, 0))],
+                    ['Autres', [e, z, c].map(l => ratio(l.finances?.autres, l.ressources?.nbr_eleve, 0))],
+                  ].map(([label, vals]: any) => (
+                    <tr key={label}><td style={s.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                   ))}
                 </tbody>
               </table>
@@ -603,7 +612,7 @@ const TDBEcole = () => {
           </tr></tbody>
         </table>
 
-        <div style={s.titre}><IndicatorFormula formulaKey="efficiency">Efficience</IndicatorFormula></div>
+        <div style={s.titre}><IndicatorFormula formulaKey="efficiency">EFFICIENCE</IndicatorFormula></div>
         <div style={{ border: '1px solid #000', padding: 10 }}>
           <EfficienceGrid
             entity={e}
@@ -617,6 +626,7 @@ const TDBEcole = () => {
           />
         </div>
         <TDBDiagnosticReport
+          diagnosticTitle={selectedNiveau === 'primaire' ? "Diagnostic sur les résultats de l'école :" : `Diagnostic sur les résultats de votre ${selectedNiveau === 'college' ? 'collège' : 'lycée'} :`}
           entityLabel={selectedNiveau === 'college' ? 'CEG' : selectedNiveau === 'lycee' ? 'Lycée' : 'École'}
           parentLabel="ZAP"
           score={efficienceScores(e, selectedNiveau as any)}

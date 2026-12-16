@@ -127,6 +127,8 @@ interface DataTableProps {
   hasAppliedFilter?: boolean;
   hasSelectedDren?: boolean;
   canExport?: boolean;
+  /** Validation serveur du périmètre avant toute génération de fichier. */
+  authorizeExport?: () => Promise<boolean>;
   /**
    * Hauteur maximale de la zone de défilement du tableau (lignes). Doit être
    * une valeur bornée (px, vh, ...) — sans cela le conteneur grandit avec le
@@ -152,6 +154,7 @@ const DataTable = ({
   hasAppliedFilter = false,
   hasSelectedDren = false,
   canExport = true,
+  authorizeExport,
   maxHeight = "65vh",
   stickyFirstColumn = true,
   stickyHeader = true,
@@ -216,10 +219,18 @@ const DataTable = ({
     return `${base}.${format}`;
   };
 
-  const handleExport = (format: "csv" | "xlsx") => {
+  const handleExport = async (format: "csv" | "xlsx") => {
     if (filteredData.length === 0) {
       toast.error("Aucune donnée à exporter");
       return;
+    }
+    if (authorizeExport) {
+      try {
+        if (!(await authorizeExport())) return;
+      } catch {
+        toast.error("Votre autorisation d’export n’a pas pu être vérifiée");
+        return;
+      }
     }
 
     const headers = columns.map((c) => formatColumnLabel(c.label));

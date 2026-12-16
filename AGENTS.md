@@ -1,6 +1,6 @@
  # Architecture rules
 
-- Centralize presentation-only TDB cell status in `src/utils/tdbCellStatus.ts` with explicit indicator and section metadata; share it across DREN, CISCO, ZAP and school so colors cannot diverge or change calculations.
+- Centralize presentation-only TDB cell status in `src/utils/tdbCellStatus.ts` with explicit indicator, section and comparison-column metadata; share it across DREN, CISCO, ZAP and school so colors cannot diverge or change calculations.
 
 - Normalize school-level context presence in `src/utils/tdbEcoleContext.ts`, retaining missing values; aggregate comparison columns remain percentages.
 

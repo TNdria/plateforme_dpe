@@ -107,8 +107,11 @@ export function TDBShell({
   return (
     <TooltipProvider>
       <div className="min-h-[calc(100vh-4rem)] bg-gradient-to-br from-muted/40 via-background to-muted/30">
-        {/* === Hero header (sticky toolbar) === */}
-        <div className="sticky top-0 z-30 border-b border-border/70 bg-card/95 shadow-md ring-1 ring-border/40 backdrop-blur-md text-foreground">
+        {/* Le titre et les filtres forment une seule barre opaque : le rapport
+            défile dessous sans jamais apparaître à travers les commandes. */}
+        <div className="sticky -top-2 sm:-top-4 lg:-top-6 z-40 isolate border-b border-border/70 bg-background shadow-lg">
+        {/* === En-tête du rapport === */}
+        <div className="border-b border-border/70 bg-card text-foreground">
           <div className="mx-auto max-w-none px-4 py-3">
             <div className="flex flex-wrap items-center gap-3">
               {/* Logos */}
@@ -198,13 +201,14 @@ export function TDBShell({
 
 
         {/* === Filtres === */}
-        <div className="mx-auto max-w-none px-4 pt-4">
+        <div className="mx-auto max-w-none bg-background px-4 py-3">
           <Card className="p-3 shadow-sm">
             <div className="flex flex-wrap items-end gap-3">
               <div className="flex flex-wrap items-end gap-3 flex-1">{filters}</div>
               {primaryAction && <div className="shrink-0">{primaryAction}</div>}
             </div>
           </Card>
+        </div>
         </div>
 
         {/* === Contenu === */}

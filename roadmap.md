@@ -1,5 +1,12 @@
 # Roadmap
 
+## Périmètre du rouge TDB — 16 décembre 2026
+- [ ] Limiter le rouge aux colonnes du rapport DREN/CISCO/ZAP/École, garder jaune et bleu dans les comparaisons, puis tester et vérifier les rapports réels.
+
+## Canevas TDB établissement — 16 décembre 2026
+- [ ] Harmoniser les libellés du TDB établissement avec le PDF fourni, sans changer les intitulés de classes ni les calculs.
+- [ ] Ajouter le profil de rétention et les ressources financières du canevas, puis vérifier le rendu réel et l’export.
+
 ## Coloration TDB — 11 décembre 2026
 - [x] Uniformiser les seuils des cellules DREN, CISCO, ZAP et Établissement sans modifier les calculs ; interdire le rouge dans Ressources.
 - [x] Tester les bornes : 102 tests réussis ; rapports réels vérifiés dans le navigateur aux quatre niveaux, sans erreur JavaScript (171 cellules CISCO, 165 ZAP, 165 Établissement et 345 DREN).

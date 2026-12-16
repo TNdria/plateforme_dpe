@@ -2093,7 +2093,32 @@ export function efficienceDiagnosis(x: number | null, y: number | null): string[
 /* ------------------------------------------------------------------ */
 
 export function buildDrenReport(raw: any, level: ReportLevel): DrenReportModel {
-  return level === 'primaire' ? buildPrimary(raw) : buildNiveau(raw, level);
+  const report = level === 'primaire' ? buildPrimary(raw) : buildNiveau(raw, level);
+  // These labels are report metadata, not pending filters or API values.
+  const isNational = (label: string) => /\b(?:mada|national)\b/i.test(label);
+  const scopeRow = (row: ReportRow, nationalColumns: boolean[]) => {
+    row.cells = row.cells.map((cell, i) => {
+      if (!nationalColumns[i] || cell.status !== 'attention') return cell;
+      return { ...cell, status: tdbCellStatus(cell.value, {
+        indicator: cell.meta?.code,
+        section: cell.meta?.section,
+        max: cell.meta?.max,
+        allowAttention: false,
+      }) };
+    });
+  };
+  const tables = [...report.general, report.coverage, ...report.flows, report.human, report.other, report.finance, report.manuals];
+  for (const table of tables) {
+    if (!table) continue;
+    const nationalColumns = table.columns.slice(1).map(isNational);
+    table.rows.forEach((row) => scopeRow(row, nationalColumns));
+  }
+  for (const block of [...report.exams, ...report.ueas]) {
+    const nationalColumns = block.groups.slice(1).flatMap((group) => Array.from({ length: group.span }, () => isNational(group.label)));
+    block.subjectRows.forEach((row) => scopeRow(row, nationalColumns));
+    block.admissionRows.forEach((row) => scopeRow(row, block.groups.slice(1).map((group) => isNational(group.label))));
+  }
+  return report;
 }
 
 export const DREN_LEVEL_TITLES = TITLES;

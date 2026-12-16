@@ -4,6 +4,8 @@ export interface TdbColorRule {
   indicator?: string;
   section?: string;
   max?: number;
+  /** False for comparison columns; missing and aberrant values remain highlighted. */
+  allowAttention?: boolean;
 }
 
 export function tdbColorNumber(value: unknown): number | null {
@@ -29,7 +31,7 @@ export function tdbCellStatus(value: unknown, rule: TdbColorRule = {}): TdbCellS
     : score ? 20 : positive || loss || indicator === 'retention' ? 100
     : rule.max ?? (typeof value === 'string' && value.trim().endsWith('%') ? 100 : undefined);
   if (number < 0 || (max !== undefined && number > max)) return 'review';
-  if (rule.section === 'ressources') return 'ok';
+  if (rule.section === 'ressources' || rule.allowAttention === false) return 'ok';
   if ((score && number < 10) || (positive && number < 50) || (loss && number > 10)) return 'attention';
   return 'ok';
 }

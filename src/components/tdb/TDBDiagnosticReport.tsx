@@ -4,14 +4,14 @@ const bold = (t: string) => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;
 const box: React.CSSProperties = { border: '1px solid #000', padding: 10, fontSize: 10, lineHeight: 1.4, marginTop: 8 };
 const h: React.CSSProperties = { fontSize: 11, fontWeight: 'bold', textDecoration: 'underline', margin: '6px 0 4px' };
 
-export function TDBDiagnosticReport(props: DiagnosticInput & { showDiagnostic?: boolean }) {
+export function TDBDiagnosticReport(props: DiagnosticInput & { showDiagnostic?: boolean; diagnosticTitle?: string }) {
   const r = buildDiagnostic(props);
   const showDiag = props.showDiagnostic !== false;
   const list = (items: string[]) => <ul style={{ margin: 0, paddingLeft: 16 }}>{items.map((t, i) => <li key={i} dangerouslySetInnerHTML={{ __html: bold(t) }} />)}</ul>;
   const g = r.goulots;
   return (
     <div style={box} data-testid="tdb-diagnostic">
-      {showDiag && <><h4 style={h}>Diagnostic de votre {props.entityLabel}</h4>{list(r.diagnostic)}</>}
+      {showDiag && <><h4 style={h}>{props.diagnosticTitle ?? `Diagnostic de votre ${props.entityLabel}`}</h4>{list(r.diagnostic)}</>}
       {g && <>
         <h4 style={h}>Rapport des goulots d’étranglement</h4>
         {list([

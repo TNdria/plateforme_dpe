@@ -79,6 +79,22 @@ const primaryRaw = {
   ],
 };
 
+describe('périmètre des couleurs DREN', () => {
+  it('ne signale pas en rouge les résultats nationaux insuffisants', () => {
+    const report = buildDrenReport(primaryRaw, 'primaire');
+    const malagasy = report.exams[0].subjectRows.find((row) => row.label === 'Malagasy');
+    expect(malagasy?.cells[0].value).toBe(9.6);
+    expect(malagasy?.cells[0].status).toBe('attention');
+    expect(malagasy?.cells[6].value).toBe(8.6);
+    expect(malagasy?.cells[6].status).toBe('ok');
+  });
+  it('conserve les anomalies et les absences nationales', () => {
+    const report = buildDrenReport({ ...primaryRaw, mada: { ...primaryRaw.mada, cepe: { ...primaryRaw.mada.cepe, sm_mlg: 21, sm_frs: null } } }, 'primaire');
+    expect(report.exams[0].subjectRows.find((row) => row.label === 'Malagasy')?.cells[6].status).toBe('review');
+    expect(report.exams[0].subjectRows.find((row) => row.label === 'Français')?.cells[6].status).toBe('missing');
+  });
+});
+
 const collegeRaw = {
   niveau: 'college',
   annee: 2025,
@@ -495,6 +511,17 @@ describe('rapport collège', () => {
 });
 
 describe('coloration des ressources DREN à chaque cycle', () => {
+  it('conserve le rouge régional et le retire des comparaisons au collège', () => {
+    const model = buildDrenReport(collegeRaw, 'college');
+    const francais = model.exams[0].subjectRows.find((row) => row.label === 'Français');
+    expect(francais?.cells[0].value).toBe(8.1);
+    expect(francais?.cells[0].status).toBe('attention');
+    expect(francais?.cells[6].value).toBe(8.8);
+    expect(francais?.cells[6].status).toBe('ok');
+    const redoublement = model.flows.find((table) => table.title.includes('redoublants'))?.rows[3];
+    expect(redoublement?.cells[0].status).toBe('attention');
+    expect(redoublement?.cells[3].status).toBe('ok');
+  });
   for (const level of ['primaire', 'presco', 'college', 'lycee'] as const) {
     it(`ne colore aucune ressource en rouge au niveau ${level}`, () => {
       const model = buildDrenReport(level === 'primaire' ? primaryRaw : { ...collegeRaw, niveau: level, grades: level === 'lycee' ? 3 : 4 }, level);

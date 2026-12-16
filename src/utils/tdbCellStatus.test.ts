@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { tdbCellStatus } from './tdbCellStatus';
 
 describe('coloration conditionnelle des quatre TDB', () => {
+  it.each(['DREN', 'CISCO', 'ZAP', 'École'])('limite le rouge aux colonnes du TDB %s', () => {
+    for (const [indicator, value] of [['admis', 49], ['score', 9], ['abandon', 11]] as const) {
+      expect(tdbCellStatus(value, { indicator, allowAttention: true })).toBe('attention');
+      expect(tdbCellStatus(value, { indicator, allowAttention: false })).toBe('ok');
+    }
+  });
+  it('conserve les données aberrantes et manquantes dans les comparaisons', () => {
+    expect(tdbCellStatus(101, { indicator: 'admis', allowAttention: false })).toBe('review');
+    expect(tdbCellStatus(-1, { indicator: 'abandon', allowAttention: false })).toBe('review');
+    expect(tdbCellStatus(null, { indicator: 'score', allowAttention: false })).toBe('missing');
+  });
   it('priorise les données manquantes, mais conserve les zéros réels', () => {
     for (const value of [null, undefined, '', '—', '-', 'ND', NaN, Infinity]) {
       expect(tdbCellStatus(value, { indicator: 'admis' })).toBe('missing');

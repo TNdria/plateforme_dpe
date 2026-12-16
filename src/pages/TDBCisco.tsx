@@ -237,9 +237,9 @@ const TDBCisco = () => {
                               return (
                                 <tr key={label}>
                                   <td style={{ ...styles.td, fontSize: '10px' }}>{label}</td>
-                                  <td className={tdbCellClass(abC, { indicator: 'abandon', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right', ...manq(abC) }}>{abC}</td>
-                                  <td className={tdbCellClass(abD, { indicator: 'abandon', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right', ...manq(abD) }}>{abD}</td>
-                                  <td className={tdbCellClass(abM, { indicator: 'abandon', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right', ...manq(abM) }}>{abM}</td>
+                                  <td className={tdbCellClass(abC, { indicator: 'abandon', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'right', ...manq(abC) }}>{abC}</td>
+                                  <td className={tdbCellClass(abD, { indicator: 'abandon', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right', ...manq(abD) }}>{abD}</td>
+                                  <td className={tdbCellClass(abM, { indicator: 'abandon', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right', ...manq(abM) }}>{abM}</td>
                                 </tr>
                               );
                             })}
@@ -253,7 +253,7 @@ const TDBCisco = () => {
                                   return eF > 0 ? Math.max(0, (eF - eT + rT - rF) / eF * 100) : null;
                                 }).filter(v => v !== null);
                                 const val = vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) + '%' : '-';
-                                return <td className={tdbCellClass(val, { indicator: 'abandon', section: 'resultats' })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(val) }}>{val}</td>;
+                                return <td className={tdbCellClass(val, { indicator: 'abandon', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(val) }}>{val}</td>;
                               })}
                             </tr>
                           </tbody>
@@ -281,9 +281,9 @@ const TDBCisco = () => {
                               return (
                                 <tr key={label}>
                                   <td style={{ ...styles.td, fontSize: '10px' }}>{label}</td>
-                                  <td className={tdbCellClass(vc, { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{vc}</td>
-                                  <td className={tdbCellClass(vd, { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{vd}</td>
-                                  <td className={tdbCellClass(vm, { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{vm}</td>
+                                  <td className={tdbCellClass(vc, { indicator: 'redoublement', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'right' }}>{vc}</td>
+                                  <td className={tdbCellClass(vd, { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{vd}</td>
+                                  <td className={tdbCellClass(vm, { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{vm}</td>
                                 </tr>
                               );
                             })}
@@ -293,7 +293,7 @@ const TDBCisco = () => {
                                 const totalRed = [1,2,3,4].reduce((acc, idx) => acc + Number(lvl.ressources[`red_t${idx}`]||0), 0);
                                 const totalEff = [1,2,3,4].reduce((acc, idx) => acc + Number(lvl.ressources[`eff_t${idx}`]||0), 0);
                                 const val = totalEff > 0 ? (totalRed / totalEff * 100).toFixed(1) + '%' : '-';
-                                return <td className={tdbCellClass(val, { indicator: 'redoublement', section: 'resultats' })} key={i} style={{ ...styles.td, textAlign: 'right' }}>{val}</td>;
+                                return <td className={tdbCellClass(val, { indicator: 'redoublement', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'right' }}>{val}</td>;
                               })}
                             </tr>
                           </tbody>
@@ -330,21 +330,21 @@ const TDBCisco = () => {
                                 <>
                                   <tr>
                                     <td style={{ ...styles.td, width: '34%' }}>Garçons</td>
-                                    <td className={tdbCellClass(retG(c), { indicator: 'retention', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{retG(c)}</td>
-                                    <td className={tdbCellClass(retG(d), { indicator: 'retention', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{retG(d)}</td>
-                                    <td className={tdbCellClass(retG(m), { indicator: 'retention', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{retG(m)}</td>
+                                    <td className={tdbCellClass(retG(c), { indicator: 'retention', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'right' }}>{retG(c)}</td>
+                                    <td className={tdbCellClass(retG(d), { indicator: 'retention', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{retG(d)}</td>
+                                    <td className={tdbCellClass(retG(m), { indicator: 'retention', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{retG(m)}</td>
                                   </tr>
                                   <tr>
                                     <td style={{ ...styles.td, fontSize: '10px' }}>Filles</td>
-                                    <td className={tdbCellClass(retF(c), { indicator: 'retention', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{retF(c)}</td>
-                                    <td className={tdbCellClass(retF(d), { indicator: 'retention', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{retF(d)}</td>
-                                    <td className={tdbCellClass(retF(m), { indicator: 'retention', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{retF(m)}</td>
+                                    <td className={tdbCellClass(retF(c), { indicator: 'retention', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'right' }}>{retF(c)}</td>
+                                    <td className={tdbCellClass(retF(d), { indicator: 'retention', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{retF(d)}</td>
+                                    <td className={tdbCellClass(retF(m), { indicator: 'retention', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{retF(m)}</td>
                                   </tr>
                                   <tr>
                                     <td style={{ ...styles.td, fontSize: '10px' }}>Ensemble</td>
-                                    <td className={tdbCellClass(retE(c), { indicator: 'retention', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{retE(c)}</td>
-                                    <td className={tdbCellClass(retE(d), { indicator: 'retention', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{retE(d)}</td>
-                                    <td className={tdbCellClass(retE(m), { indicator: 'retention', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{retE(m)}</td>
+                                    <td className={tdbCellClass(retE(c), { indicator: 'retention', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'right' }}>{retE(c)}</td>
+                                    <td className={tdbCellClass(retE(d), { indicator: 'retention', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{retE(d)}</td>
+                                    <td className={tdbCellClass(retE(m), { indicator: 'retention', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{retE(m)}</td>
                                   </tr>
                                   <tr>
                                     <td style={{ ...styles.td, fontSize: '10px' }}>Disparité au dépens des</td>
@@ -378,21 +378,21 @@ const TDBCisco = () => {
                                 <>
                                   <tr>
                                     <td style={{ ...styles.td, width: '34%' }}>Garçons</td>
-                                    <td className={tdbCellClass(redGpct(c), { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{redGpct(c)}</td>
-                                    <td className={tdbCellClass(redGpct(d), { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right', width: '22%' }}>{redGpct(d)}</td>
-                                    <td className={tdbCellClass(redGpct(m), { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right', width: '22%' }}>{redGpct(m)}</td>
+                                    <td className={tdbCellClass(redGpct(c), { indicator: 'redoublement', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'right' }}>{redGpct(c)}</td>
+                                    <td className={tdbCellClass(redGpct(d), { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right', width: '22%' }}>{redGpct(d)}</td>
+                                    <td className={tdbCellClass(redGpct(m), { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right', width: '22%' }}>{redGpct(m)}</td>
                                   </tr>
                                   <tr>
                                     <td style={{ ...styles.td, fontSize: '10px' }}>Filles</td>
-                                    <td className={tdbCellClass(redFpct(c), { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{redFpct(c)}</td>
-                                    <td className={tdbCellClass(redFpct(d), { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{redFpct(d)}</td>
-                                    <td className={tdbCellClass(redFpct(m), { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{redFpct(m)}</td>
+                                    <td className={tdbCellClass(redFpct(c), { indicator: 'redoublement', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'right' }}>{redFpct(c)}</td>
+                                    <td className={tdbCellClass(redFpct(d), { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{redFpct(d)}</td>
+                                    <td className={tdbCellClass(redFpct(m), { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{redFpct(m)}</td>
                                   </tr>
                                   <tr>
                                     <td style={{ ...styles.td, fontSize: '10px' }}>Ensemble</td>
-                                    <td className={tdbCellClass(redEpct(c), { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{redEpct(c)}</td>
-                                    <td className={tdbCellClass(redEpct(d), { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{redEpct(d)}</td>
-                                    <td className={tdbCellClass(redEpct(m), { indicator: 'redoublement', section: 'resultats' })} style={{ ...styles.td, textAlign: 'right' }}>{redEpct(m)}</td>
+                                    <td className={tdbCellClass(redEpct(c), { indicator: 'redoublement', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'right' }}>{redEpct(c)}</td>
+                                    <td className={tdbCellClass(redEpct(d), { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{redEpct(d)}</td>
+                                    <td className={tdbCellClass(redEpct(m), { indicator: 'redoublement', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'right' }}>{redEpct(m)}</td>
                                   </tr>
                                   <tr>
                                     <td style={{ ...styles.td, fontSize: '10px' }}>Disparité au dépens des</td>
@@ -458,12 +458,12 @@ const TDBCisco = () => {
                           <tr key={label}>
                             {isSub ? <td colSpan={2} style={{ ...styles.td, paddingLeft: '10px' }}><IndicatorFormula formulaKey="exam">{label}</IndicatorFormula></td>
                               : <th colSpan={2} style={{ ...styles.td, textAlign: 'left', fontWeight: 'bold' }}><IndicatorFormula formulaKey="exam">{label}</IndicatorFormula></th>}
-                            <td className={tdbCellClass(cSm, { indicator: 'score', section: 'resultats' })} style={{ ...styles.td, textAlign: 'center', ...manq(cSm) }}>{cSm}</td>
-                            <td className={tdbCellClass(cN, { indicator: '', section: 'resultats' })} style={{ ...styles.td, textAlign: 'center', ...manq(cN) }}>{cN}</td>
-                            <td className={tdbCellClass(dSm, { indicator: 'score', section: 'resultats' })} style={{ ...styles.td, textAlign: 'center', ...manq(dSm) }}>{dSm}</td>
-                            <td className={tdbCellClass(dN, { indicator: '', section: 'resultats' })} style={{ ...styles.td, textAlign: 'center', ...manq(dN) }}>{dN}</td>
-                            <td className={tdbCellClass(mSm, { indicator: 'score', section: 'resultats' })} style={{ ...styles.td, textAlign: 'center', ...manq(mSm) }}>{mSm}</td>
-                            <td className={tdbCellClass(mN, { indicator: '', section: 'resultats' })} style={{ ...styles.td, textAlign: 'center', ...manq(mN) }}>{mN}</td>
+                            <td className={tdbCellClass(cSm, { indicator: 'score', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'center', ...manq(cSm) }}>{cSm}</td>
+                            <td className={tdbCellClass(cN, { indicator: '', section: 'resultats', allowAttention: true })} style={{ ...styles.td, textAlign: 'center', ...manq(cN) }}>{cN}</td>
+                            <td className={tdbCellClass(dSm, { indicator: 'score', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'center', ...manq(dSm) }}>{dSm}</td>
+                            <td className={tdbCellClass(dN, { indicator: '', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'center', ...manq(dN) }}>{dN}</td>
+                            <td className={tdbCellClass(mSm, { indicator: 'score', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'center', ...manq(mSm) }}>{mSm}</td>
+                            <td className={tdbCellClass(mN, { indicator: '', section: 'resultats', allowAttention: false })} style={{ ...styles.td, textAlign: 'center', ...manq(mN) }}>{mN}</td>
                           </tr>
                         );
                       };
@@ -499,9 +499,9 @@ const TDBCisco = () => {
                         return pct(Number(lvl.cepe?.admis_g||0)+Number(lvl.cepe?.admis_f||0), Number(lvl.cepe?.nbr_g||0)+Number(lvl.cepe?.nbr_f||0));
                       };
                       return (<>
-                        <tr><td style={styles.td}>Garçons</td>{[c,d,m].map((lvl, i) => <td className={tdbCellClass(pctDirect(lvl, 'tx_admis_g', 'admis_g', 'nbr_g'), { indicator: 'admis', section: 'resultats' })} key={i} style={{ ...styles.td, textAlign: 'center' }}>{pctDirect(lvl, 'tx_admis_g', 'admis_g', 'nbr_g')}</td>)}</tr>
-                        <tr><td style={{ ...styles.td, fontSize: '10px' }}>Filles</td>{[c,d,m].map((lvl, i) => <td className={tdbCellClass(pctDirect(lvl, 'tx_admis_f', 'admis_f', 'nbr_f'), { indicator: 'admis', section: 'resultats' })} key={i} style={{ ...styles.td, textAlign: 'center' }}>{pctDirect(lvl, 'tx_admis_f', 'admis_f', 'nbr_f')}</td>)}</tr>
-                        <tr><td style={{ ...styles.td, fontSize: '10px' }}>Ensemble</td>{[c,d,m].map((lvl, i) => <td className={tdbCellClass(pctEns(lvl), { indicator: 'admis', section: 'resultats' })} key={i} style={{ ...styles.td, textAlign: 'center' }}>{pctEns(lvl)}</td>)}</tr>
+                        <tr><td style={styles.td}>Garçons</td>{[c,d,m].map((lvl, i) => <td className={tdbCellClass(pctDirect(lvl, 'tx_admis_g', 'admis_g', 'nbr_g'), { indicator: 'admis', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'center' }}>{pctDirect(lvl, 'tx_admis_g', 'admis_g', 'nbr_g')}</td>)}</tr>
+                        <tr><td style={{ ...styles.td, fontSize: '10px' }}>Filles</td>{[c,d,m].map((lvl, i) => <td className={tdbCellClass(pctDirect(lvl, 'tx_admis_f', 'admis_f', 'nbr_f'), { indicator: 'admis', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'center' }}>{pctDirect(lvl, 'tx_admis_f', 'admis_f', 'nbr_f')}</td>)}</tr>
+                        <tr><td style={{ ...styles.td, fontSize: '10px' }}>Ensemble</td>{[c,d,m].map((lvl, i) => <td className={tdbCellClass(pctEns(lvl), { indicator: 'admis', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'center' }}>{pctEns(lvl)}</td>)}</tr>
                       </>);
                     })()}
                     <tr>
@@ -551,7 +551,7 @@ const TDBCisco = () => {
                       ['FRAM non subventionnés', [fmt(c.personnel.non_sub), fmt(d.personnel.non_sub), fmt(m.personnel.non_sub)]],
                       ['Nombre de classes pédagogiques', [fmt(c.sections.nbr_section), fmt(d.sections.nbr_section), fmt(m.sections.nbr_section)]],
                     ].map(([label, vals]: any) => (
-                      <tr key={label}><td style={styles.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                      <tr key={label}><td style={styles.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     ))}
                   </tbody>
                 </table>
@@ -572,7 +572,7 @@ const TDBCisco = () => {
                       ['% écoles avec électricité', [pct(c.ressources.etab_elec, c.ressources.nbr_etab, 0), pct(d.ressources.etab_elec, d.ressources.nbr_etab, 0), pct(m.ressources.etab_elec, m.ressources.nbr_etab, 0)]],
                       ['% fokontany avec EPP', ['-', '-', '-']],
                     ].map(([label, vals]: any) => (
-                      <tr key={label}><td style={styles.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                      <tr key={label}><td style={styles.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     ))}
                   </tbody>
                 </table>
@@ -598,12 +598,12 @@ const TDBCisco = () => {
                       ['Filles / latrine fille', [ratio(c.ressources.nbr_eleve_f, c.places.latrines_fille, 0), ratio(d.ressources.nbr_eleve_f, d.places.latrines_fille, 0), ratio(m.ressources.nbr_eleve_f, m.places.latrines_fille, 0)]],
                       ['Élèves / manuel Malagasy', [ratio(c.ressources.nbr_eleve, c.manuels?.malagasy, 0), ratio(d.ressources.nbr_eleve, d.manuels?.malagasy, 0), ratio(m.ressources.nbr_eleve, m.manuels?.malagasy, 0)]],
                     ].map(([label, vals]: any) => (
-                      <tr key={label}><td style={styles.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                      <tr key={label}><td style={styles.td}><IndicatorFormula>{label}</IndicatorFormula></td>{vals.map((v: string, i: number) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     ))}
-                    <tr><td style={{ ...styles.td, paddingLeft: '10px' }}><IndicatorFormula>-Mathématique</IndicatorFormula></td>{[ratio(c.ressources.nbr_eleve, c.manuels?.maths, 0), ratio(d.ressources.nbr_eleve, d.manuels?.maths, 0), ratio(m.ressources.nbr_eleve, m.manuels?.maths, 0)].map((v, i) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
-                    <tr><td style={{ ...styles.td, paddingLeft: '10px' }}><IndicatorFormula>-Français</IndicatorFormula></td>{[ratio(c.ressources.nbr_eleve, c.manuels?.francais, 0), ratio(d.ressources.nbr_eleve, d.manuels?.francais, 0), ratio(m.ressources.nbr_eleve, m.manuels?.francais, 0)].map((v, i) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr><td style={{ ...styles.td, paddingLeft: '10px' }}><IndicatorFormula>-Mathématique</IndicatorFormula></td>{[ratio(c.ressources.nbr_eleve, c.manuels?.maths, 0), ratio(d.ressources.nbr_eleve, d.manuels?.maths, 0), ratio(m.ressources.nbr_eleve, m.manuels?.maths, 0)].map((v, i) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
+                    <tr><td style={{ ...styles.td, paddingLeft: '10px' }}><IndicatorFormula>-Français</IndicatorFormula></td>{[ratio(c.ressources.nbr_eleve, c.manuels?.francais, 0), ratio(d.ressources.nbr_eleve, d.manuels?.francais, 0), ratio(m.ressources.nbr_eleve, m.manuels?.francais, 0)].map((v, i) => <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>)}</tr>
                     <tr style={styles.gris}><td colSpan={4} style={{ ...styles.td, fontWeight: 'bold' }}>Ressources financières par élève</td></tr>
-                    <tr><td style={styles.td}><IndicatorFormula>Caisse école</IndicatorFormula></td>{[c, d, m].map((l, i) => { const v = ratio(l.ressources?.caisse_ecole, l.ressources?.nbr_eleve, 0); return <td className={tdbCellClass(v, { indicator: '', section: 'ressources' })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>; })}</tr>
+                    <tr><td style={styles.td}><IndicatorFormula>Caisse école</IndicatorFormula></td>{[c, d, m].map((l, i) => { const v = ratio(l.ressources?.caisse_ecole, l.ressources?.nbr_eleve, 0); return <td className={tdbCellClass(v, { indicator: '', section: 'ressources', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(v) }}>{v}</td>; })}</tr>
                   </tbody>
                 </table>
                 

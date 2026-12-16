@@ -511,7 +511,7 @@ const Donnees = () => {
     setIsResetting(true);
 
     filters.handleDrenChange(scope.defaultDren);
-    filters.setSelectedCisco(scope.defaultCisco);
+    void filters.handleCiscoChange(scope.defaultCisco);
     filters.setSelectedCommune("0");
     filters.setSelectedZap("0");
     filters.setSelectedSecteur("2");
@@ -658,8 +658,11 @@ const Donnees = () => {
 
   return (
     <div className="space-y-6 pb-8">
+      {/* Titre et filtres restent solidaires pendant le défilement. Le fond
+          opaque masque complètement le contenu qui passe sous cette barre. */}
+      <div className="sticky -top-2 sm:-top-4 lg:-top-6 z-40 isolate border-b border-border/70 bg-background shadow-lg">
       {/* ===== Header  ===== */}
-      <div className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80 shadow-sm animate-fade-in">
+      <div className="border-b bg-card animate-fade-in">
         <div className="mx-auto max-w-none px-4 py-3">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2 shrink-0">
@@ -766,7 +769,7 @@ const Donnees = () => {
 
       {/* Filters bar */}
       <Card
-        className="border-border/60 shadow-sm animate-fade-in overflow-hidden"
+        className="mt-4 border-border/60 shadow-sm animate-fade-in overflow-hidden"
         style={{ animationDelay: "60ms" }}
       >
         <div className="flex items-center gap-2 px-5 py-2.5 border-b bg-muted/30">
@@ -957,6 +960,7 @@ const Donnees = () => {
           </div>
         </CardContent>
       </Card>
+      </div>
 
       {/* Section (Tabs) */}
       <Tabs

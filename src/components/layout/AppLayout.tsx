@@ -8,7 +8,7 @@ const AppLayout = () => {
       <Sidebar />
       <div className="flex-1 flex flex-col overflow-hidden min-w-0 min-h-0">
         <Header />
-        <main className="flex-1 min-h-0 overflow-auto p-2 sm:p-4 lg:p-6">
+        <main className="flex-1 min-h-0 overflow-auto overscroll-contain p-2 sm:p-4 lg:p-6 [scrollbar-gutter:stable]">
           <Outlet />
         </main>
       </div>
