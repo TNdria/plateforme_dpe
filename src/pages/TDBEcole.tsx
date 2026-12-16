@@ -1,4 +1,5 @@
 import { tdbCellClass } from '@/utils/tdbCellStatus';
+import { fluxAbandonTexte } from '@/utils/tdbFluxRates';
 import MadagascarPin from '@/components/score/MadagascarPin';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
@@ -221,15 +222,8 @@ const TDBEcole = () => {
     const etabLabel = selectedNiveau === 'college' ? 'CEG' : selectedNiveau === 'lycee' ? 'Lycée' : 'École';
     const labels = [`Votre ${etabLabel.toUpperCase()}`, 'Votre ZAP', 'Votre CISCO'];
 
-    const abCalc = (lvl: any, from: string, to: string, redFrom: string, redTo: string) => {
-      const eF = Number(lvl.ressources[from] || 0), eT = Number(lvl.ressources[to] || 0);
-      const rF = Number(lvl.ressources[redFrom] || 0), rT = Number(lvl.ressources[redTo] || 0);
-      return eF > 0 ? Math.max(0, (eF - eT + rT - rF) / eF * 100) : 0;
-    };
-    const abFmt = (lvl: any, from: string, to: string, redFrom: string, redTo: string) => {
-      const v = abCalc(lvl, from, to, redFrom, redTo);
-      return Number(lvl.ressources[from] || 0) > 0 ? v.toFixed(1) + '%' : '-';
-    };
+    const abFmt = (lvl: any, from: string, to: string, redFrom: string, redTo: string) =>
+      fluxAbandonTexte(lvl, from, to, redFrom, redTo);
 
     return (
       <div ref={printRef} style={{ width: '100%', maxWidth: '1191px', margin: '0 auto', padding: '8px', font: '10px verdana', background: '#fff', color: '#000' }}>
@@ -301,7 +295,6 @@ const TDBEcole = () => {
                         const lastKey = selectedNiveau === 'primaire' ? 't5' : selectedNiveau === 'college' ? 't4' : 't3';
                         const ensembleRow: [string,string,string,string,string] = ['Sur le cycle','eff_t1',`eff_${lastKey}`,'red_t1',`red_${lastKey}`];
                         return [...rows, ensembleRow].map(([label, f, t, rf, rt]) => {
-                        const eV = abCalc(e, f, t, rf, rt), zV = abCalc(z, f, t, rf, rt);
                         return (
                           <tr key={label}>
                             <td style={s.td}>{label}</td>

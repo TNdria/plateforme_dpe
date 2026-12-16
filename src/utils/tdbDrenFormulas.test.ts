@@ -11,16 +11,13 @@ describe('DREN primary ODS reference', () => {
   it('computes TBS over population 6–10 without an artificial 100% cap', () => {
     expect(drenCoverage({ ressources: { nbr_eleve: 1200 }, population: { pop_6_10: 1000 } })[1].value).toBe(120);
   });
-  it('uses age-eligible pupils for TNS, including from the resource block', () => {
-    expect(drenCoverage({ eleves_6_10ans: 800, pop_6_10: 1000 })[2].value).toBe(80);
-    expect(drenCoverage({ ressources: { eleves_6_10ans: 750 }, population: { pop_6_10: 1000 } })[2].value).toBe(75);
-  });
-  it('uses six-year-old CP1 pupils for TNA, including from the resource block', () => {
-    expect(drenCoverage({ nouveaux_cp1_6ans: 150, pop_6ans: 200 })[3].value).toBe(75);
-    expect(drenCoverage({ ressources: { nouveaux_cp1_6ans: 120 }, population: { pop_6ans: 200 } })[3].value).toBe(60);
+  it('n’expose plus TNS ni TNA dans la couverture', () => {
+    expect(drenCoverage({}).map((r) => r.label)).not.toEqual(expect.arrayContaining([
+      expect.stringContaining('TNS'), expect.stringContaining('TNA'),
+    ]));
   });
   it('uses population age 10 for completion, not CP1 enrolment', () => {
-    expect(drenCoverage({ ressources: { eff_t5: 100, red_t5: 20, eff_t1: 400 }, population: { pop_10ans: 200 } })[4].value).toBe(40);
+    expect(drenCoverage({ ressources: { eff_t5: 100, red_t5: 20, eff_t1: 400 }, population: { pop_10ans: 200 } })[2].value).toBe(40);
   });
   it('computes survival from new-entrant access rates and fixes the base at 100%', () => {
     const e = { ressources: { eff_t1: 200, red_t1: 20, eff_t5: 100, red_t5: 10 }, population: { pop_6ans: 300, pop_10ans: 150 } };
@@ -69,6 +66,14 @@ describe('DREN primary ODS reference', () => {
     expect(drenPromotion(latest, 1)).toBeCloseTo(133.3, 1);
     expect(drenAbandon(latest, 1)).toBeCloseTo(-41.7, 1);
     expect(drenPromotion({ ressources: latest.ressources }, 1)).toBeNull();
+  });
+  it('déduit l’abandon de 100 − promotion − redoublement sans reprendre l’import', () => {
+    const e = {
+      ressources: { eff_t1: 100, red_t1: 10 },
+      annee_suivante: { ressources: { eff_t2: 90, red_t2: 10, red_t1: 10 } },
+      indicateurs: { abandon_t1: 50, txAbdcp1cp2: 50, txAbdGlobal: 50 },
+    };
+    expect(drenAbandon(e, 1)).toBeCloseTo(10);
   });
   it('retains negative abandonment caused by out-of-cohort entrants for review', () => {
     expect(drenAbandon({ ressources: { eff_t1: 100 }, annee_suivante: { ressources: { eff_t2: 110, red_t2: 0, red_t1: 5 } } }, 1)).toBeCloseTo(-15);

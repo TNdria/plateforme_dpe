@@ -422,12 +422,6 @@ function Fiche({ meta, onClose }: { meta: IndicatorMeta | null; onClose: () => v
           <dl className="tdb-fiche">
             <dt>Définition</dt><dd>{meta.definition}</dd>
             <dt>Formule</dt><dd>{meta.formula}</dd>
-            <dt>Données nécessaires</dt><dd>{meta.dataNeeded}</dd>
-            <dt>Source</dt><dd>{meta.source}</dd>
-            <dt>Stratégie de collecte</dt><dd>{meta.collect}</dd>
-            <dt>Responsable</dt><dd>{meta.owner}</dd>
-            <dt>Deadline</dt><dd>{meta.deadline}</dd>
-            <dt>Sens</dt><dd>{meta.sense === 'lower' ? 'Plus bas = mieux' : meta.sense === 'higher' ? 'Plus haut = mieux' : 'Neutre'}</dd>
           </dl>
         )}
       </DialogContent>

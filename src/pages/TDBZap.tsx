@@ -1,4 +1,5 @@
 import { tdbCellClass } from '@/utils/tdbCellStatus';
+import { TRANSITIONS_PRIMAIRES, fluxAbandonMoyen, fluxAbandonTexte } from '@/utils/tdbFluxRates';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -194,16 +195,8 @@ const TDBZap = () => {
     }
 
     // Abandon check
-    const abZapDiag = (() => {
-      const rates = [['eff_t1','eff_t2','red_t1','red_t2'],['eff_t2','eff_t3','red_t2','red_t3'],['eff_t3','eff_t4','red_t3','red_t4'],['eff_t4','eff_t5','red_t4','red_t5']];
-      const vals = rates.map(([f,t,rf,rt]) => { const eF = Number(z.ressources?.[f]||0), eT = Number(z.ressources?.[t]||0), rF = Number(z.ressources?.[rf]||0), rT = Number(z.ressources?.[rt]||0); return eF > 0 ? Math.max(0, (eF-eT+rT-rF)/eF*100) : null; }).filter(v => v !== null);
-      return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
-    })();
-    const abCiscoDiag = (() => {
-      const rates = [['eff_t1','eff_t2','red_t1','red_t2'],['eff_t2','eff_t3','red_t2','red_t3'],['eff_t3','eff_t4','red_t3','red_t4'],['eff_t4','eff_t5','red_t4','red_t5']];
-      const vals = rates.map(([f,t,rf,rt]) => { const eF = Number(c.ressources?.[f]||0), eT = Number(c.ressources?.[t]||0), rF = Number(c.ressources?.[rf]||0), rT = Number(c.ressources?.[rt]||0); return eF > 0 ? Math.max(0, (eF-eT+rT-rF)/eF*100) : null; }).filter(v => v !== null);
-      return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
-    })();
+    const abZapDiag = fluxAbandonMoyen(z) ?? 0;
+    const abCiscoDiag = fluxAbandonMoyen(c) ?? 0;
     if (abZapDiag > abCiscoDiag) {
       lines.push("**Taux d'abandon préoccupant** : plusieurs élèves quittent encore l'école.");
       lines.push("Votre ZAP est en **moins bonne** situation que la CISCO.");
@@ -227,11 +220,7 @@ const TDBZap = () => {
     efficienceData.push({ name: tdbEntityName(z, 'zap') || tdbData.names.ZAP, isCurrent: true, ...efficienceScores(z, 'primaire', 'zap') });
 
     // Disparité smiley helpers
-    const abAvg = (lvl: any) => {
-      const rates = [['eff_t1','eff_t2','red_t1','red_t2'],['eff_t2','eff_t3','red_t2','red_t3'],['eff_t3','eff_t4','red_t3','red_t4'],['eff_t4','eff_t5','red_t4','red_t5']];
-      const vals = rates.map(([f,t,rf,rt]) => { const eF = Number(lvl.ressources[f]||0), eT = Number(lvl.ressources[t]||0), rF = Number(lvl.ressources[rf]||0), rT = Number(lvl.ressources[rt]||0); return eF > 0 ? Math.max(0, (eF-eT+rT-rF)/eF*100) : null; }).filter(v => v !== null);
-      return vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
-    };
+    const abAvg = (lvl: any) => fluxAbandonMoyen(lvl) ?? 0;
     const abZap = abAvg(z);
     const abCisco = abAvg(c);
     const redZap = pctVal(Number(z.ressources?.red_g||0)+Number(z.ressources?.red_f||0), z.ressources?.nbr_eleve);
@@ -298,30 +287,8 @@ const TDBZap = () => {
                             </tr>
                           </thead>
                           <tbody>
-                            {[['T1→T2','eff_t1','eff_t2','red_t1','red_t2'],['T2→T3','eff_t2','eff_t3','red_t2','red_t3'],['T3→T4','eff_t3','eff_t4','red_t3','red_t4'],['T4→T5','eff_t4','eff_t5','red_t4','red_t5']].map(([label, from, to, redFrom, redTo]) => {
-                              const ab = (lvl: any) => {
-                                const effFrom = Number(lvl.ressources[from]||0);
-                                const effTo = Number(lvl.ressources[to]||0);
-                                const rFrom = Number(lvl.ressources[redFrom]||0);
-                                const rTo = Number(lvl.ressources[redTo]||0);
-                                if (!effFrom) return '-';
-                                const abandon = (effFrom - effTo + rTo - rFrom) / effFrom * 100;
-                                return Math.max(0, abandon).toFixed(1) + '%';
-                              };
-                              const zapV = (() => {
-                                const effFrom = Number(z.ressources[from]||0);
-                                const effTo = Number(z.ressources[to]||0);
-                                const rFrom = Number(z.ressources[redFrom]||0);
-                                const rTo = Number(z.ressources[redTo]||0);
-                                return effFrom > 0 ? Math.max(0, (effFrom - effTo + rTo - rFrom) / effFrom * 100) : 0;
-                              })();
-                              const ciscoV = (() => {
-                                const effFrom = Number(c.ressources[from]||0);
-                                const effTo = Number(c.ressources[to]||0);
-                                const rFrom = Number(c.ressources[redFrom]||0);
-                                const rTo = Number(c.ressources[redTo]||0);
-                                return effFrom > 0 ? Math.max(0, (effFrom - effTo + rTo - rFrom) / effFrom * 100) : 0;
-                              })();
+                            {TRANSITIONS_PRIMAIRES.map(([label, from, to, redFrom, redTo]) => {
+                              const ab = (lvl: any) => fluxAbandonTexte(lvl, from, to, redFrom, redTo);
                               const abZ = ab(z), abC = ab(c), abD = ab(d);
                               return (
                                 <tr key={label}>
@@ -335,13 +302,8 @@ const TDBZap = () => {
                             <tr style={{ fontWeight: 'bold' }}>
                               <td style={s.td}>Ensemble</td>
                               {[z, c, d].map((lvl, i) => {
-                                const rates = [['eff_t1','eff_t2','red_t1','red_t2'],['eff_t2','eff_t3','red_t2','red_t3'],['eff_t3','eff_t4','red_t3','red_t4'],['eff_t4','eff_t5','red_t4','red_t5']];
-                                const vals = rates.map(([f,t,rf,rt]) => {
-                                  const eF = Number(lvl.ressources[f]||0), eT = Number(lvl.ressources[t]||0);
-                                  const rF = Number(lvl.ressources[rf]||0), rT = Number(lvl.ressources[rt]||0);
-                                  return eF > 0 ? Math.max(0, (eF - eT + rT - rF) / eF * 100) : null;
-                                }).filter(v => v !== null);
-                                const val = vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) + '%' : '-';
+                                const moyenne = fluxAbandonMoyen(lvl);
+                                const val = moyenne === null ? '-' : moyenne.toFixed(1) + '%';
                                 return <td className={tdbCellClass(val, { indicator: 'abandon', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...s.td, textAlign: 'right', ...manq(val) }}>{val}</td>;
                               })}
                             </tr>

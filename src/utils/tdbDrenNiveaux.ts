@@ -92,10 +92,6 @@ export function retentionCohort(prev: SectorData | null | undefined, cur: Sector
   return out;
 }
 
-/** TNS (%) = élèves ayant l'âge officiel du niveau ÷ population de ce groupe d'âge. */
-export const tauxNetScolarisation = (d: SectorData | null | undefined, s: Secteur, populationAge: number | null) =>
-  div(val(d, 'eleves_age', s), populationAge);
-
 /**
  * Taux de transition (%) = nouveaux entrants du 1er niveau (t+1) ÷ effectif de la
  * dernière classe du cycle précédent (t). Si l'année t+1 n'est pas encore

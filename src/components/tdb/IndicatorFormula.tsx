@@ -23,7 +23,7 @@ function getFormula(key: string, cycle: SchoolCycle, scope: Scope): Formula | un
     remScore: entry('Score normalisé du nombre d’élèves par maître.', 'Borner entre 0 et 100 [50 × (45 + 60) ÷ ratio élèves/maître]. Ratio nul ou négatif : score 0 ; absent : non calculable.', 'Ratio élèves/maître importé ou calculé à partir des effectifs et enseignants.'),
     placeScore: entry('Score normalisé du nombre d’élèves par place assise.', 'Borner entre 0 et 100 [50 × (1 + 1) ÷ ratio élèves/place assise]. Ratio nul ou négatif : score 0 ; absent : non calculable.', 'Ratio élèves/place importé ou effectifs et places assises.'),
     distanceScore: entry('Proximité utilisée dans les goulots et l’efficience ; la référence importée est prioritaire.', 'Pourcentage eleve_2km importé, borné entre 0 et 100 ; sinon effectif eleve_moins_2km (ou eleve_2km) de l’agrégat SQL ÷ effectif total × 100.', 'Pourcentage importé ou effectif de proximité fourni par l’agrégat.'),
-    abandon: entry('Part des élèves quittant le cycle entre deux classes, selon le calcul actuellement affiché.', 'max(0 ; (effectif de départ − effectif d’arrivée + redoublants à l’arrivée − redoublants au départ) ÷ effectif de départ × 100). Ensemble : ' + (scope === 'ecole' ? `même calcul entre ${first} et ${last}.` : 'moyenne des transitions calculables.'), 'Effectifs et redoublants des classes comparées.'),
+    abandon: entry('Part des élèves quittant le cycle entre deux classes. Elle complète la promotion et le redoublement : les trois taux font 100 %.', '100 % − taux de promotion − taux de redoublement. Ensemble : ' + (scope === 'ecole' ? `même calcul entre ${first} et ${last}.` : 'moyenne des transitions calculables.'), 'Taux de promotion et taux de redoublement des classes comparées.'),
     redoublement: entry('Part des redoublants dans les effectifs de la classe.', 'Redoublants de la classe ÷ effectif de la classe × 100. Ensemble : somme des redoublants ÷ somme des effectifs des classes affichées × 100.', 'Effectifs et redoublants par classe.'),
     redGenre: entry('Part des redoublants, calculée séparément pour les filles, les garçons et l’ensemble.', 'Redoublants du sexe concerné ÷ élèves du même sexe × 100. Ensemble : (redoublants garçons + filles) ÷ effectif total × 100.', 'Effectifs et redoublants par sexe.'),
     retention: entry('Rapport entre les effectifs de dernière et de première classe, par sexe ou pour l’ensemble. Ce rapport affiché est distinct de la rétention de cohorte utilisée pour l’efficience.', `Effectif ${last} ÷ effectif ${first} × 100, pour le même sexe et le même périmètre.`, `Effectifs ${first} et ${last}, par sexe.`),
@@ -93,8 +93,6 @@ export function IndicatorFormula({ children, formulaKey }: { children: ReactNode
         <dl className="grid gap-2 text-sm text-foreground sm:grid-cols-[10rem_minmax(0,1fr)]">
           <dt className="font-semibold">Définition</dt><dd className="break-words">{meta.definition}</dd>
           <dt className="font-semibold">Formule</dt><dd className="break-words">{meta.formula}</dd>
-          <dt className="font-semibold">Données nécessaires</dt><dd className="break-words">{meta.data}</dd>
-          <dt className="font-semibold">Source</dt><dd>Données du ministère et références importées du rapport chargé.</dd>
         </dl>
       </DialogContent>
     </Dialog>

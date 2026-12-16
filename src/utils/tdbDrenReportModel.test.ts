@@ -259,10 +259,8 @@ describe('rapport primaire', () => {
     expect(model.human.rows[0].cells[1].status).toBe('missing');
     expect(model.human.rows[0].cells[2].status).toBe('missing');
   });
-  it('calcule TNS, TNA et le taux d’EPP ayant de CAP depuis les effectifs par âge', () => {
-    const row = (label: string) => model.coverage.rows.find((r) => r.label === label)!;
-    expect(row('TNS (%)').cells[0].value).toBeCloseTo(65.8, 1);
-    expect(row('TNA (%)').cells[0].value).toBe(80);
+  it('n’affiche plus TNS ni TNA et garde le taux d’EPP ayant de CAP', () => {
+    expect(model.coverage.rows.map((r) => r.label)).toEqual(['TBS (%)', 'TBA (%)', 'Taux d’achèvement']);
     const cap = model.other.rows.find((r) => r.label.includes('EPP ayant de CAP'))!;
     expect(cap.cells[1].value).toBeCloseTo(23.6, 1);
   });
@@ -606,11 +604,12 @@ describe('Ensemble columns from imported indicateurs', () => {
     expect(findRow(red, 'Filles').cells[2].value).toBeCloseTo(20.8);
   });
 
-  it('fills abandon Ensemble column from imported txAbd* indicateurs', () => {
+  it('calcule l’abandon comme 100 − promotion − redoublement même si txAbd* est importé', () => {
     const model = buildDrenReport(withImports(), 'primaire');
     const aband = model.flows.find((f: any) => f.title.includes('abandon'));
-    expect(findRow(aband, 'T1 → T2').cells[2].value).toBeCloseTo(9.0);
-    expect(findRow(aband, 'Ensemble').cells[2].value).toBeCloseTo(10.5);
+    expect(findRow(aband, 'T1 → T2').cells[0].value).toBeCloseTo(2.8, 1);
+    expect(findRow(aband, 'T1 → T2').cells[2].status).toBe('missing');
+    expect(findRow(aband, 'Ensemble').cells[2].value).toBeNull();
   });
 
   it('fills promotion Ensemble total from imported TPA', () => {
@@ -632,13 +631,10 @@ describe('Ensemble columns from imported indicateurs', () => {
     expect(findRow(model.human, 'Ratio élève-maître').cells[0].value).toBeNull();
   });
 
-  it('computes TNS/TNA from age breakdown provided by the API', () => {
-    const model = buildDrenReport(JSON.parse(JSON.stringify(primaryRaw)), 'primaire');
-    const tns = model.coverage.rows.find((r: any) => r.label === 'TNS (%)');
-    const tna = model.coverage.rows.find((r: any) => r.label === 'TNA (%)');
-    // 250000 élèves de 6-10 ans / 380000 pop = 65.8 %
-    expect(tns.cells[0].value).toBeCloseTo(65.8, 0);
-    // 60000 nouveaux de 6 ans / 75000 pop = 80 %
-    expect(tna.cells[0].value).toBeCloseTo(80, 0);
+  it('retire TNS et TNA de la couverture des rapports niveaux', () => {
+    const college = buildDrenReport(collegeRaw, 'college');
+    expect(college.coverage.rows.map((r: any) => r.label)).not.toEqual(expect.arrayContaining([
+      expect.stringContaining('TNS'), expect.stringContaining('TNA'),
+    ]));
   });
 });

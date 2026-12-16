@@ -46,7 +46,6 @@ import {
   retentionProfile,
   retentionCohort,
   tauxAbandon,
-  tauxNetScolarisation,
   tauxPromotion,
   tauxRedoublement,
   tauxTransition,
@@ -267,22 +266,6 @@ const META: Record<string, IndicatorMeta> = {
     dataNeeded: 'Effectif du cycle et projection démographique du groupe d’âge.',
     source: 'FPE / INSTAT',
   }),
-  tns: makeMeta('tns', 'Taux net de scolarisation (TNS)', {
-    sense: 'higher',
-    max: 100,
-    definition: 'Part des enfants d’âge officiel effectivement scolarisés dans le cycle.',
-    formula: 'Élèves ayant l’âge officiel ÷ population du même groupe d’âge × 100',
-    dataNeeded: 'Effectifs par âge et projection démographique.',
-    source: 'FPE / INSTAT',
-  }),
-  tna: makeMeta('tna', 'Taux net d’accès (TNA)', {
-    sense: 'higher',
-    max: 100,
-    definition: 'Part des enfants d’âge officiel qui accèdent pour la première fois à la première année du cycle.',
-    formula: 'Nouveaux entrants à l’âge officiel ÷ population de l’âge officiel d’entrée × 100',
-    dataNeeded: 'Nouveaux entrants par âge et population de l’âge d’entrée.',
-    source: 'FPE / INSTAT',
-  }),
   tag: makeMeta('tag', 'Taux d’accès générationnel', {
     section: 'resultats',
     sense: 'higher',
@@ -343,7 +326,7 @@ const META: Record<string, IndicatorMeta> = {
   abandon: makeMeta('abandon', 'Taux d’abandon', {
     sense: 'lower',
     max: 100,
-    definition: 'Part des élèves qui quittent le système entre deux années scolaires.',
+    definition: 'Part des élèves qui quittent le système entre deux classes ou deux années scolaires. Elle complète la promotion et le redoublement : les trois taux font 100 %.',
     formula: '100 − taux de promotion − redoublement de flux (redoublants n+1 en t+1 ÷ effectif n en t × 100)',
     dataNeeded: 'Effectifs et redoublants de deux années consécutives.',
     source: 'FPE',
@@ -881,21 +864,17 @@ function buildPrimary(raw: any): DrenReportModel {
     return [
       base[0].value,
       base[1].value,
-      base[2].value,
-      base[3].value,
       drenDivide(entrants, p.pop_6ans),
-      base[4].value,
+      base[2].value,
     ];
   };
   const coverageLabels = [
     ['TBS (%)', 'tbs'],
-    ['TNS (%)', 'tns'],
-    ['TNA (%)', 'tna'],
     ['TBA (%)', 'tba'],
     ['Taux d’achèvement', 'achevement'],
   ] as const;
   const cd = coverageValues(d), cm = coverageValues(m);
-  const capped = new Set(['tag', 'tns', 'tna', 'achevement']);
+  const capped = new Set(['tag', 'achevement']);
   const coverage: ReportTable = {
     columns: ['Couverture', 'Votre DREN', 'MADA'],
     rows: coverageLabels.map(([label, code], i) => {
@@ -998,19 +977,18 @@ function buildPrimary(raw: any): DrenReportModel {
     const meta = kind === 'red' ? META.redoublement : kind === 'promo' ? META.promotion : META.abandon;
     // Taux officiels tous secteurs issus de l'import df_dren/df_mada (indicateurs),
     // utilisés seulement si les deux secteurs ne permettent pas le calcul.
+    // L'abandon n'est jamais repris d'un import : il découle de 100 − promotion − redoublement.
     const ensGradeKeys = kind === 'red'
       ? ['red_CP1', 'red_CP2', 'red_CE', 'red_CM1', 'red_CM2']
-      : kind === 'aband'
-        ? ['txAbdcp1cp2', 'txAbdcp2ce', 'txAbdcecm1', 'txAbdcm1cm2']
-        : null;
-    const ensTotalKey = kind === 'red' ? 'red_ensemble' : kind === 'aband' ? 'txAbdGlobal' : 'TPA';
+      : null;
+    const ensTotalKey = kind === 'red' ? 'red_ensemble' : kind === 'promo' ? 'TPA' : null;
     const ensGenderKeys = kind === 'red' ? { g: 'red_garcons', f: 'red_fille' } : null;
     const rate = (e: any, grade?: number, gender?: 'g' | 'f') => {
       if (!e || (!e.ressources && !e.cepe && !e.indicateurs)) return null;
       const suffix = gender ? `_${gender}` : '';
       if (kind === 'red') return drenRepeat(e, grade, suffix);
       if (grade) return kind === 'promo' ? drenPromotion(e, grade, suffix) : drenAbandon(e, grade, suffix);
-      return drenCycleRate(e, kind === 'promo' ? 'promotion' : 'abandon', suffix) ?? read(e, `${kind}_${gender ?? ''}`);
+      return drenCycleRate(e, kind === 'promo' ? 'promotion' : 'abandon', suffix) ?? (kind === 'aband' ? null : read(e, `${kind}_${gender ?? ''}`));
     };
     const rows: ReportRow[] = grades.map((label, i) => {
       if (kind !== 'red' && i === g - 1) {
@@ -1032,7 +1010,7 @@ function buildPrimary(raw: any): DrenReportModel {
       };
     });
     const dv = rate(d), pv = rate(dPr), mv = rate(m);
-    const ev = rate(dEns) ?? read(d, ensTotalKey);
+    const ev = rate(dEns) ?? (ensTotalKey ? read(d, ensTotalKey) : null);
     const dg = rate(d, undefined, 'g'), pg = rate(dPr, undefined, 'g'), mg = rate(m, undefined, 'g');
     const df = rate(d, undefined, 'f'), pf = rate(dPr, undefined, 'f'), mf = rate(m, undefined, 'f');
     const eg = rate(dEns, undefined, 'g') ?? (ensGenderKeys ? read(d, ensGenderKeys.g) : null);
@@ -1293,7 +1271,6 @@ function buildPrimary(raw: any): DrenReportModel {
     notes: [
       'Les colonnes Privé et Ensemble sont calculées en agrégeant les deux secteurs ; une cellule reste « — » lorsque la source ne fournit pas la donnée.',
       'Les évaluations UEAS T2/T5 ne sont pas disponibles dans la base actuelle : leurs cellules restent vides plutôt que d’afficher un score inventé.',
-      'Le TNA retire les redoublants de T1 âgés de 6 ans : il mesure donc les seuls nouveaux entrants de 6 ans.',
       'Le profil de rétention part de 100 en T1 et cumule les passants de chaque niveau en N sur ceux du niveau précédent en N−1. Une transition supérieure à 100 % ou un dénominateur absent rend la suite non calculable.',
     ],
   };
@@ -1506,14 +1483,10 @@ function buildNiveau(raw: any, level: Exclude<ReportLevel, 'primaire'>): DrenRep
         null,
       ];
     }
-    // Population cumulée des âges officiels du cycle (dénominateur du TNS).
-    const ages = Array.from({ length: g }, (_, i) => num(pop?.[`p${i}`]));
-    const popAge = ages.some((p) => p === null) ? null : ages.reduce<number>((a, b) => a + (b ?? 0), 0);
     return [
       tauxTransition(entity, 'ens', g, next),
       div(entrants(entity, 1), pop.p0),
       div(effectif(entity, 'ens', g, undefined), pop[`p${g}`]),
-      tauxNetScolarisation(entity, 'ens', popAge),
       div(entrants(entity, g), pop[`p${g - 1}`]),
     ];
   };
@@ -1532,7 +1505,6 @@ function buildNiveau(raw: any, level: Exclude<ReportLevel, 'primaire'>): DrenRep
         [`Taux de transition ${level === 'college' ? 'primaire vers collège' : 'collège vers lycée'}`, 'taux_transition'],
         [`TBA en ${grades[0]}`, 'tba'],
         ['TBS (%)', 'tbs'],
-        ['TNS (%)', 'tns'],
         ['Taux d’achèvement', 'achevement'],
       ];
   const dv = coverageData(d, popD, raw.dren_next), mv = coverageData(m, popM, raw.mada_next);

@@ -1,4 +1,5 @@
 import { tdbCellClass } from '@/utils/tdbCellStatus';
+import { fluxAbandonMoyen, fluxAbandonTexte } from '@/utils/tdbFluxRates';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -225,14 +226,7 @@ const TDBCisco = () => {
                               ['T3->T4', 'eff_t3', 'eff_t4', 'red_t3', 'red_t4'],
                               ['T4->T5', 'eff_t4', 'eff_t5', 'red_t4', 'red_t5'],
                             ].map(([label, from, to, redFrom, redTo]) => {
-                              const ab = (lvl: any) => {
-                                const effFrom = Number(lvl.ressources[from]||0);
-                                const effTo = Number(lvl.ressources[to]||0);
-                                const rFrom = Number(lvl.ressources[redFrom]||0);
-                                const rTo = Number(lvl.ressources[redTo]||0);
-                                if (!effFrom) return '-';
-                                return Math.max(0, (effFrom - effTo + rTo - rFrom) / effFrom * 100).toFixed(1) + '%';
-                              };
+                              const ab = (lvl: any) => fluxAbandonTexte(lvl, from, to, redFrom, redTo);
                               const abC = ab(c), abD = ab(d), abM = ab(m);
                               return (
                                 <tr key={label}>
@@ -246,13 +240,8 @@ const TDBCisco = () => {
                             <tr style={{ fontWeight: 'bold' }}>
                               <td style={{ ...styles.td, fontSize: '10px' }}>Ensemble</td>
                               {[c, d, m].map((lvl, i) => {
-                                const rates = [['eff_t1','eff_t2','red_t1','red_t2'],['eff_t2','eff_t3','red_t2','red_t3'],['eff_t3','eff_t4','red_t3','red_t4'],['eff_t4','eff_t5','red_t4','red_t5']];
-                                const vals = rates.map(([f,t,rf,rt]) => {
-                                  const eF = Number(lvl.ressources[f]||0), eT = Number(lvl.ressources[t]||0);
-                                  const rF = Number(lvl.ressources[rf]||0), rT = Number(lvl.ressources[rt]||0);
-                                  return eF > 0 ? Math.max(0, (eF - eT + rT - rF) / eF * 100) : null;
-                                }).filter(v => v !== null);
-                                const val = vals.length > 0 ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) + '%' : '-';
+                                const moyenne = fluxAbandonMoyen(lvl);
+                                const val = moyenne === null ? '-' : moyenne.toFixed(1) + '%';
                                 return <td className={tdbCellClass(val, { indicator: 'abandon', section: 'resultats', allowAttention: i === 0 })} key={i} style={{ ...styles.td, textAlign: 'right', ...manq(val) }}>{val}</td>;
                               })}
                             </tr>

@@ -107,13 +107,16 @@ function getNiveauConfig(niveau: 'primaire' | 'college' | 'lycee') {
   };
 }
 
-/** Taux d'abandon entre deux niveaux : 1 - (eff_to / eff_from). */
+/** Taux d'abandon entre deux niveaux : 100 - promotion - redoublement du niveau d'arrivée. */
 function abandonRate(src: any, from: string, to: string): number | null {
   const r = src?.ressources || {};
   const a = Number(r[`eff_${from}`]);
   const b = Number(r[`eff_${to}`]);
-  if (!a || isNaN(a) || isNaN(b)) return null;
-  return Math.max(0, (1 - b / a) * 100);
+  const redTo = Number(r[`red_${to}`] || 0);
+  if (!a || isNaN(a) || !b || isNaN(b) || isNaN(redTo)) return null;
+  const promotion = ((b - redTo) / a) * 100;
+  const repeat = (redTo / b) * 100;
+  return Math.max(0, 100 - promotion - repeat);
 }
 
 /** Taux d'abandon ensemble : 1 - (eff dernier / eff premier). */

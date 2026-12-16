@@ -124,8 +124,8 @@ export function drenPromotion(entity: Entity, grade: number, gender = ''): numbe
   return drenDivide(eff === null || red === null ? null : eff - red, entity?.annee_precedente?.ressources?.[`eff_t${grade}${gender}`]);
 }
 export function drenAbandon(entity: Entity, grade: number, gender = ''): number | null {
-  const direct = drenRead(entity, `abandon_t${grade}${gender}`);
-  if (direct !== null) return direct;
+  // Identité des flux : promotion + redoublement + abandon = 100 %.
+  // Le taux d'abandon se déduit toujours des deux autres, jamais d'un import.
   const promotion = drenPromotion(entity, grade, gender);
   if (promotion === null) return null;
   const current = entity?.ressources || {};
@@ -148,8 +148,6 @@ export function drenCoverage(entity: Entity) {
   return [
     { label: 'Taux d’accès générationnel', value: drenRead(entity, 'taux_acces_generationnel', 'tag'), unit: ' %' },
     { label: 'Taux brut de scolarisation (TBS)', value: drenRead(entity, 'tbs') ?? drenDivide(entity?.nombre_eleves_tous_secteurs ?? r.nbr_eleve, pop), unit: ' %' },
-    { label: 'Taux net de scolarisation (TNS)', value: drenRead(entity, 'tns') ?? drenDivide(drenRead(entity, 'eleves_6_10ans'), pop), unit: ' %' },
-    { label: 'Taux net d’accès (TNA)', value: drenRead(entity, 'tna') ?? drenDivide(drenRead(entity, 'nouveaux_cp1_6ans'), drenRead(entity, 'pop_6ans', 'population_6ans')), unit: ' %' },
     { label: 'Taux d’achèvement (T5 / population de 10 ans)', value: drenRead(entity, 'taux_achevement') ?? drenDivide(cm2 === null || red === null ? null : cm2 - red, drenRead(entity, 'pop_10ans', 'population_10ans')), unit: ' %' },
     { label: 'Taux de rétention (T1 → T5)', value: drenRetention(entity, 5), unit: ' %' },
     { label: 'Salles définitives pour 1 000 enfants de 6–10 ans', value: drenDivide(drenRead(entity, 'salles_definitives'), pop, 1000), unit: '' },
