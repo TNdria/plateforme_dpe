@@ -445,6 +445,32 @@
 .stagger-4 { animation-delay: 0.4s; }
 .stagger-5 { animation-delay: 0.5s; }
 
+/* Filtres SIG : limiter la hauteur des listes DREN/CISCO et garder une barre visible. */
+.sig-filter-select-content [data-radix-select-viewport] {
+  max-height: 15rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--border)) transparent;
+}
+
+.sig-filter-select-content [data-radix-select-viewport]::-webkit-scrollbar {
+  width: 7px;
+}
+
+.sig-filter-select-content [data-radix-select-viewport]::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sig-filter-select-content [data-radix-select-viewport]::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 999px;
+}
+
+.sig-filter-select-content [data-radix-select-viewport]::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground));
+}
+
 /* Hide scrollbar */
 .scrollbar-hide::-webkit-scrollbar { display: none; }
 
@@ -928,6 +954,20 @@
 .sig-tools-panel-host .control-aire {
   max-width: 100%;
   box-sizing: border-box;
+}
+
+/* Dans le panneau latéral, la liste prend sa hauteur naturelle.
+   Le défilement est assuré par le conteneur du panneau, pas par Leaflet. */
+.sig-layer-panel-host .leaflet-control-layers {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.sig-layer-panel-host .leaflet-control-layers-list {
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
 }
 
 .sig-layer-panel-host .leaflet-control-layers-list label,

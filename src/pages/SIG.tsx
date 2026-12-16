@@ -369,19 +369,27 @@ const MAPBOX_TOKEN =
 const BING_KEY = "AuhiCJHlGzhg93IqUH_oCpl_-ZUrIE6SPftlyGYUvr9Amx5nzA-WqGcPquyFZl4L";
 
 // Palette propre au module SIG : secteur = famille, niveau = nuance.
-const SIG_ETABLISSEMENT_COLORS: Record<string, { public: string; private: string }> = {
-  n1: { public: "#174A8B", private: "#A94F00" }, // Primaire
-  n2: { public: "#3478C8", private: "#D97706" }, // Collège
-  n3: { public: "#78A9E0", private: "#F5B66A" }, // Lycée
+const SIG_ETABLISSEMENT_COLORS: Record<
+  string,
+  { public: string; private: string }
+> = {
+  n0: { public: "#1B9E77", private: "#66A61E" },
+  n1: { public: "#D95F02", private: "#E6AB02" },
+  n2: { public: "#7570B3", private: "#A6761D" },
+  n3: { public: "#E7298A", private: "#666666" },
 };
 
-const getSigEtablissementColor = (niveauKey: string, secteur: number): string => {
+const getSigEtablissementColor = (
+  niveauKey: string,
+  secteur: number,
+): string => {
   const colors = SIG_ETABLISSEMENT_COLORS[niveauKey];
-  if (colors) return secteur === 0 ? colors.public : colors.private;
-  return secteur === 0 ? SECTOR_COLORS.public : SECTOR_COLORS.private;
+  return colors
+    ? secteur === 0
+      ? colors.public
+      : colors.private
+    : "#808080";
 };
-
-
 
 const NIVEAU_CONFIG: Record<
   string,
@@ -469,6 +477,7 @@ const SIG = () => {
   const ctrlAireRef = useRef<L.Control | null>(null);
   const moveCtrlRef = useRef<L.Control | null>(null);
   const searchMarkerRef = useRef<L.Circle | null>(null);
+  const searchMarkerTimeoutRef = useRef<number | null>(null);
   const positionAvantDeplacementRef = useRef<L.LatLng | null>(null);
   const verificationMarkersRef = useRef<L.LayerGroup>(new L.LayerGroup());
   const distanceLayerRef = useRef<L.LayerGroup>(new L.LayerGroup());
@@ -663,6 +672,16 @@ const SIG = () => {
     const [modalSecteurFilter, setModalSecteurFilter] = useState("all");
     const [modalZapFilter, setModalZapFilter] = useState("");
     const [filterEtabName, setFilterEtabName] = useState("");
+    const [geoDrenFilter, setGeoDrenFilter] = useState("all");
+    const [geoCiscoFilter, setGeoCiscoFilter] = useState("all");
+    const [geoZapFilter, setGeoZapFilter] = useState("all");
+    const [geoSecteurFilter, setGeoSecteurFilter] = useState("all");
+    const [geoSort, setGeoSort] = useState<{
+      key: "CODE_ETAB" | "NOM_ETAB" | "SECTEUR" | "ZAP";
+      direction: "asc" | "desc";
+    }>({ key: "NOM_ETAB", direction: "asc" });
+    const [geoPage, setGeoPage] = useState(1);
+    const [geoPageSize, setGeoPageSize] = useState("25");
     const [villageForm, setVillageForm] = useState({
       name: "",
       airtel: false,
@@ -825,13 +844,6 @@ const SIG = () => {
       }
 
       return true;
-    };
-
-    const cancelHeaderAction = () => {
-      setActiveHeaderAction(null);
-      setActionStartedAt(null);
-      setActionElapsedSeconds(0);
-      setSigMoveEnabled(false);
     };
 
     const finishHeaderAction = () => {
@@ -1348,11 +1360,11 @@ const SIG = () => {
     }, [user]);
 
     // ====================== DÉPLACEMENTS ======================
-    const loadDeplacements = async (): Promise<boolean> => {
+    const loadDeplacements = async (notify = true): Promise<any[] | null> => {
       try {
         if (!sigConfig.permissions.verifier) {
           toast.error("Action non autorisée pour votre profil");
-          return false;
+          return null;
         }
 
         const currentAppliedFilter = appliedFilterRef.current;
@@ -1361,15 +1373,15 @@ const SIG = () => {
 
         if (!currentAppliedFilter || dren <= 0) {
           toast.error("Appliquez d'abord un périmètre SIG pour consulter les déplacements");
-          return false;
+          return null;
         }
         if (sigRole === "CISCO" && (dren !== userDren || cisco !== userCisco)) {
           toast.error("Le périmètre appliqué ne correspond pas à votre CISCO");
-          return false;
+          return null;
         }
         if (sigRole === "DREN" && dren !== userDren) {
           toast.error("Le périmètre appliqué ne correspond pas à votre DREN");
-          return false;
+          return null;
         }
 
         const url =
@@ -1382,16 +1394,14 @@ const SIG = () => {
         }
         const data = response.data;
         setDeplacements(data);
-
-        if (data.length > 0) {
-          toast.success(`📋 ${data.length} déplacement${data.length > 1 ? "s" : ""} en attente`);
-        } else {
-          toast.info("Aucun déplacement en attente pour ce périmètre", {
-            duration: 3000,
-          });
+        if (notify) {
+          if (data.length > 0) {
+            toast.success(`📋 ${data.length} déplacement${data.length > 1 ? "s" : ""} en attente`);
+          } else {
+            toast.info("Aucun déplacement en attente pour ce périmètre", { duration: 3000 });
+          }
         }
-        // Une réponse vide est un chargement réussi : la liste vide est valide.
-        return true;
+        return data;
       } catch (e: any) {
         console.error(e);
         toast.error(
@@ -1400,7 +1410,7 @@ const SIG = () => {
             : "Impossible de charger les déplacements",
         );
         setDeplacements([]);
-        return false;
+        return null;
       }
     };
 
@@ -1467,37 +1477,27 @@ const SIG = () => {
     };
 
     const openValidationAction = async () => {
-    if (!canStartValidation) {
-      toast.error("Consultation des déplacements non autorisée.");
-      return;
-    }
+      if (!canStartValidation) {
+        toast.error("Consultation des déplacements non autorisée.");
+        return;
+      }
 
-    // Pour CISCO : vérifier la liste avant de démarrer l'action.
-    if (sigRole === "CISCO") {
-      const hasDeplacements = await loadDeplacements();
+      // runHeaderAction a déjà vérifié le périmètre utilisateur avant d'arriver ici.
+      // On charge ensuite la liste : une liste vide interrompt toute l'action.
+      const data = await loadDeplacements(false);
+      if (data === null) return;
 
-      if (!hasDeplacements) {
-        return; // Liste vide ou chargement en erreur : aucune action ne démarre.
+      if (data.length === 0) {
+        toast.info("aucune deplacement encours dans le perimetre demandé", {
+          duration: 4000,
+        });
+        return;
       }
 
       if (!startHeaderAction("VALIDATION")) return;
 
       setShowDeplacementsModal(true);
-      return;
-    }
-
-    // Comportement actuel pour les autres rôles.
-    if (!startHeaderAction("VALIDATION")) return;
-
-    const loaded = await loadDeplacements();
-
-    if (!loaded) {
-      cancelHeaderAction();
-      return;
-    }
-
-    setShowDeplacementsModal(true);
-  };
+    };
 
   // ====================== GESTION CISCO =======================
   useEffect(() => {
@@ -1670,6 +1670,35 @@ const SIG = () => {
       }
     }
     if (villageLayerRef.current) lc.removeLayer(villageLayerRef.current);
+  };
+
+  // Le bloc Leaflet doit reprendre la hauteur réelle de ses options après
+  // l'ajout ou le retrait des couches, sans conserver une hauteur figée.
+  const refreshLayerPanelHeight = () => {
+    const host = layerPanelHostRef.current;
+    const control = layerControlRef.current?.getContainer();
+    if (!host || !control) return;
+
+    host.style.height = "auto";
+    host.style.minHeight = "0";
+    host.style.maxHeight = "none";
+    control.style.height = "auto";
+    control.style.maxHeight = "none";
+
+    control.style.overflow = "visible";
+
+    const list = control.querySelector(".leaflet-control-layers-list") as HTMLElement | null;
+    if (list) {
+      list.style.height = "auto";
+      list.style.maxHeight = "none";
+      list.style.overflowY = "visible";
+    }
+
+    const section = host.closest("section") as HTMLElement | null;
+    if (section) {
+      section.style.height = "fit-content";
+      section.style.minHeight = "0";
+    }
   };
 
   const clearBaseShapes = () => {
@@ -2444,6 +2473,122 @@ const SIG = () => {
     }
   }, [selectedDren, selectedCisco, activeHeaderAction]);
 
+  // ====================== RÉINITIALISER LE SIG ======================
+  const handleResetSig = () => {
+    if (loading || sigActionLocked) {
+      toast.warning("Terminez l’action SIG en cours avant de réinitialiser l’interface.");
+      return;
+    }
+
+    const map = mapRef.current;
+    if (searchMarkerTimeoutRef.current !== null) {
+      window.clearTimeout(searchMarkerTimeoutRef.current);
+      searchMarkerTimeoutRef.current = null;
+    }
+    searchMarkerRef.current?.remove();
+    searchMarkerRef.current = null;
+    clearTemporaryMarkers();
+
+    if (map) {
+      clearBaseShapes();
+      clearEtabLayers();
+      removeOverLayers();
+      if (map.hasLayer(villageLayerRef.current)) map.removeLayer(villageLayerRef.current);
+      villageLayerRef.current.clearLayers();
+      if (ctrlAireRef.current) {
+        map.removeControl(ctrlAireRef.current);
+        ctrlAireRef.current = null;
+      }
+      if (moveCtrlRef.current) {
+        map.removeControl(moveCtrlRef.current);
+        moveCtrlRef.current = null;
+      }
+      map.setView([-18.9189596, 47.5135653], 6);
+    } else {
+      clearBaseShapes();
+      clearEtabLayers();
+      removeOverLayers();
+      villageLayerRef.current.clearLayers();
+      moveCtrlRef.current = null;
+      ctrlAireRef.current = null;
+    }
+
+    pendingHeaderActionRef.current = null;
+    headerActionResumeRef.current = false;
+    setPendingHeaderAction(null);
+    setShowScopeConfirmation(false);
+
+    distanceLayerRef.current.clearLayers();
+    distanceFirstMarkerRef.current = null;
+    clearVerificationMarkers();
+    verificationLayerVisibilityRef.current = null;
+    markersRef.current = [];
+    tempMarkersRef.current = [];
+
+    setSelectedDren(0);
+    setSelectedCisco(0);
+    appliedFilterRef.current = null;
+    setAppliedFilter(null);
+    setHasAppliedFilter(false);
+
+    setSearchItems([]);
+    setSearchTerm("");
+    setSearchResults([]);
+    setStats({
+      etablissements: 0, total: 0,
+      public: { total: 0, prescolaire: 0, primaire: 0, college: 0, lycee: 0 },
+      private: { total: 0, prescolaire: 0, primaire: 0, college: 0, lycee: 0 },
+      villages: 0,
+    });
+    setEtabNonPointe([]);
+    setDeplacements([]);
+    setSelectedSchool(null);
+    setSelectedEtabGeo(null);
+    setNiveau(0);
+    setTablesBancs([]);
+    geoVerificationCacheRef.current = {};
+    setGeoVerificationCache({});
+    setGeoVerificationContext(null);
+    setGeoVerificationOpen(false);
+    setVerifyMode(false);
+    setVerifyItem(null);
+    setShowEtabNonPointeModal(false);
+    setShowDeplacementsModal(false);
+    setShowGeoEtab(false);
+    setShowGeoVillage(false);
+    setShowPointageTypeDialog(false);
+    setPointageType(null);
+    setEtabNonPointeSearch("");
+    setModalDrenFilter("");
+    setModalCiscoFilter("");
+    setModalSecteurFilter("all");
+    setModalZapFilter("");
+    setFilterEtabName("");
+    setGeoDrenFilter("all");
+    setGeoCiscoFilter("all");
+    setGeoZapFilter("all");
+    setGeoSecteurFilter("all");
+    setGeoPage(1);
+    setGeoPageSize("25");
+    setGeoSort({ key: "NOM_ETAB", direction: "asc" });
+    setGeoCoords({ lat: 0, lng: 0 });
+    setVillageForm({ name: "", airtel: false, orange: false, telma: false, elec: false, eau: false });
+    setShowRecap(true);
+    setSigMoveEnabled(false);
+    setShowMarkerNames(false);
+    setMeasureDistanceEnabled(false);
+    showMarkerNamesRef.current = false;
+    measureDistanceEnabledRef.current = false;
+    setContextMenu(null);
+    setShowDownloadModal(false);
+    setShowFilters(true);
+    setZoomLevel(6);
+    refreshLayerPanelHeight();
+    window.requestAnimationFrame(refreshLayerPanelHeight);
+    renderLegendRef.current();
+    toast.success("Interface SIG réinitialisée. Sélectionnez une nouvelle DREN/CISCO.");
+  };
+
   // ====================== RECHERCHE ======================
   useEffect(() => {
     if (searchTerm.length < 2) {
@@ -2460,7 +2605,11 @@ const SIG = () => {
     const map = mapRef.current;
     if (!map) return;
     map.flyTo(item.latLng, 14);
-    if (searchMarkerRef.current) searchMarkerRef.current.remove();
+    if (searchMarkerTimeoutRef.current !== null) {
+      window.clearTimeout(searchMarkerTimeoutRef.current);
+      searchMarkerTimeoutRef.current = null;
+    }
+    searchMarkerRef.current?.remove();
     searchMarkerRef.current = L.circle(item.latLng, {
       radius: 500,
       color: "green",
@@ -2470,9 +2619,10 @@ const SIG = () => {
       .addTo(map)
       .bindPopup(item.name)
       .openPopup();
-    setTimeout(() => {
+    searchMarkerTimeoutRef.current = window.setTimeout(() => {
       searchMarkerRef.current?.remove();
       searchMarkerRef.current = null;
+      searchMarkerTimeoutRef.current = null;
     }, 10000);
     setSearchTerm("");
     setSearchResults([]);
@@ -2704,8 +2854,8 @@ const SIG = () => {
   };
 
   const handleValider = async (item: any) => {
-    // ADMIN / CISCO (dans leur périmètre) uniquement. Le serveur re-contrôle
-    // le rôle, le module « validation_deplacement » et le périmètre de la cible.
+    // Seuls les administrateurs autorisés par la configuration SIG peuvent valider.
+    // Le serveur recontrôle le rôle, le module et le périmètre de la cible.
     if (!sigConfig.permissions.valider) {
       toast.error("❌ Validation non autorisée pour votre profil (ou module désactivé)");
       return;
@@ -2867,11 +3017,75 @@ const SIG = () => {
     showAllSigLayers();
   };
 
-  const filteredEtabNonPointe = etabNonPointe.filter(
-    (e) =>
-      filterEtabName.length === 0 ||
-      (e.NOM_ETAB && e.NOM_ETAB.toLowerCase().includes(filterEtabName.toLowerCase())),
+  const filteredEtabNonPointe = useMemo(() => {
+    const search = filterEtabName.trim().toLocaleLowerCase();
+
+    const filtered = etabNonPointe.filter((etab) => {
+      const code = String(etab.CODE_ETAB ?? "").toLocaleLowerCase();
+      const name = String(etab.NOM_ETAB ?? "").toLocaleLowerCase();
+
+      const matchesSearch = !search || code.includes(search) || name.includes(search);
+      const matchesDren = geoDrenFilter === "all" || String(etab.DREN ?? "") === geoDrenFilter;
+      const matchesCisco = geoCiscoFilter === "all" || String(etab.CISCO ?? "") === geoCiscoFilter;
+      const matchesZap = geoZapFilter === "all" || String(etab.ZAP ?? "") === geoZapFilter;
+      const matchesSecteur = geoSecteurFilter === "all" ||
+        String(etab.SECTEUR ?? "").trim() === geoSecteurFilter;
+
+      return matchesSearch && matchesDren && matchesCisco && matchesZap && matchesSecteur;
+    });
+
+    return filtered.sort((a, b) => {
+      const left = String(a[geoSort.key] ?? "").trim();
+      const right = String(b[geoSort.key] ?? "").trim();
+
+      const comparison = left.localeCompare(right, "fr", {
+        numeric: true,
+        sensitivity: "base",
+      });
+
+      return geoSort.direction === "asc" ? comparison : -comparison;
+    });
+  }, [
+    etabNonPointe,
+    filterEtabName,
+    geoDrenFilter,
+    geoCiscoFilter,
+    geoZapFilter,
+    geoSecteurFilter,
+    geoSort,
+  ]);
+
+  const geoPageSizeNumber = Number(geoPageSize);
+  const geoPageCount = Math.max(
+    1,
+    Math.ceil(filteredEtabNonPointe.length / geoPageSizeNumber),
   );
+  const currentGeoPage = Math.min(geoPage, geoPageCount);
+
+  const paginatedGeoEtab = filteredEtabNonPointe.slice(
+    (currentGeoPage - 1) * geoPageSizeNumber,
+    currentGeoPage * geoPageSizeNumber,
+  );
+
+  const resetGeoFilters = () => {
+    setFilterEtabName("");
+    setGeoDrenFilter("all");
+    setGeoCiscoFilter("all");
+    setGeoZapFilter("all");
+    setGeoSecteurFilter("all");
+    setGeoPage(1);
+  };
+
+  const toggleGeoSort = (
+    key: "CODE_ETAB" | "NOM_ETAB" | "SECTEUR" | "ZAP",
+  ) => {
+    setGeoSort((current) => ({
+      key,
+      direction:
+        current.key === key && current.direction === "asc" ? "desc" : "asc",
+    }));
+    setGeoPage(1);
+  };
 
   // Calcul des valeurs uniques pour les filtres dans liste etab Non pointé
   const uniqueDrens = useMemo(() => {
@@ -3071,206 +3285,180 @@ const SIG = () => {
     };
   }, []);
 
-  const downloadData = (format: "csv" | "excel" | "json" | "geojson") => {
-    const { etabs, villages, total } = collectActiveMarkers();
+  const SIG_EXPORT_HEADERS = [
+    "TYPE", "DREN", "CODE_DREN", "CISCO", "CODE_CISCO", "COMMUNE", "ZAP",
+    "FOKONTANY", "CODE_ETAB", "NOM_ETAB", "NOM_VILLAGE", "SECTEUR", "LATITUDE",
+    "LONGITUDE", "NIVEAU", "POPULATION",
+  ];
 
-    if (total === 0) {
-      toast.error("Aucun marqueur actif à exporter");
-      return;
-    }
+  const buildExportRows = () => {
+    const { etabs, villages } = collectActiveMarkers();
+    const scope = appliedFilterRef.current;
+    const coordinate = (value: unknown, min: number, max: number): number | null => {
+      if (value === null || value === undefined || value === "") return null;
+      const parsed = Number(value);
+      if (!Number.isFinite(parsed) || parsed < min || parsed > max) return null;
+      return Number(parsed.toFixed(6));
+    };
 
-    const data: any[] = [];
+    const rows: Record<string, any>[] = etabs.map((etab) => ({
+      TYPE: "ETABLISSEMENT",
+      DREN: etab.DREN ?? "",
+      CODE_DREN: scope?.dren ?? 0,
+      CISCO: etab.CISCO ?? "",
+      CODE_CISCO: scope?.cisco ?? 0,
+      COMMUNE: etab.COMMUNE ?? "",
+      ZAP: etab.ZAP ?? "",
+      FOKONTANY: etab.FOKONTANY ?? "",
+      CODE_ETAB: etab.CODE_ETAB ?? "",
+      NOM_ETAB: etab.NOM_ETAB ?? "",
+      SECTEUR: Number(etab.SECTEUR) === 0 ? "PUBLIC" : "PRIVÉ",
+      LATITUDE: coordinate(etab.latitude, -90, 90),
+      LONGITUDE: coordinate(etab.longitude, -180, 180),
+      NIVEAU: NIVEAU_CONFIG[`n${etab.NIVEAU || 1}`]?.label ?? "",
+    }));
 
-    etabs.forEach((etab) => {
-      data.push({
-        TYPE: "ETABLISSEMENT",
-        DREN: etab.DREN || "",
-        CODE_DREN: appliedFilter?.dren ?? 0,
-        CISCO: etab.CISCO || "",
-        CODE_CISCO: appliedFilter?.cisco ?? 0,
-        COMMUNE: etab.COMMUNE || "",
-        ZAP: etab.ZAP || "",
-        FOKONTANY: etab.FOKONTANY || "",
-        CODE_ETAB: etab.CODE_ETAB,
-        NOM_ETAB: etab.NOM_ETAB,
-        SECTEUR: etab.SECTEUR === 0 ? "PUBLIC" : "PRIVÉ",
-        LATITUDE: parseFloat(etab.latitude || 0).toFixed(6),
-        LONGITUDE: parseFloat(etab.longitude || 0).toFixed(6),
-        NIVEAU: NIVEAU_CONFIG[`n${etab.NIVEAU || 1}`]?.label || "",
-      });
-    });
+    villages.forEach((v) => rows.push({
+      TYPE: "VILLAGE",
+      DREN: "",
+      CODE_DREN: scope?.dren ?? 0,
+      CISCO: "",
+      CODE_CISCO: scope?.cisco ?? 0,
+      COMMUNE: "",
+      ZAP: "",
+      FOKONTANY: v.fokontany ?? "",
+      NOM_VILLAGE: v.name ?? "",
+      POPULATION: v.population ?? "",
+      LATITUDE: coordinate(v.latitude, -90, 90),
+      LONGITUDE: coordinate(v.longitude, -180, 180),
+    }));
 
-    villages.forEach((v) => {
-      data.push({
-        TYPE: "VILLAGE",
-        DREN: "",
-        CODE_DREN: appliedFilter?.dren ?? 0,
-        CISCO: "",
-        CODE_CISCO: appliedFilter?.cisco ?? 0,
-        COMMUNE: "",
-        ZAP: "",
-        FOKONTANY: v.fokontany || "",
-        NOM_VILLAGE: v.name,
-        POPULATION: v.population || "",
-        LATITUDE: parseFloat(v.latitude || 0).toFixed(6),
-        LONGITUDE: parseFloat(v.longitude || 0).toFixed(6),
-      });
-    });
+    return rows.map((row) => Object.fromEntries(
+      SIG_EXPORT_HEADERS.map((header) => [header, row[header] ?? ""]),
+    ));
+  };
 
-    const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    const baseName = `SIG_${appliedFilter?.dren || "national"}_${timestamp}`;
+  const buildExportHeaders = (_rows: Record<string, any>[]) => SIG_EXPORT_HEADERS;
 
-    if (format === "csv" || format === "excel") {
-      const headers = Object.keys(data[0] || {});
-      let csvContent =
-        headers.join(",") +
-        "\n" +
-        data
-          .map((row) =>
-            headers.map((h) => `"${String(row[h] || "").replace(/"/g, '""')}"`).join(","),
-          )
-          .join("\n");
+  const buildCsvContent = (rows: Record<string, any>[], headers: string[]) => {
+    const escapeCsv = (value: unknown) => {
+      const text = value === null || value === undefined ? "" : String(value);
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    return [headers.map(escapeCsv).join(","), ...rows.map((row) =>
+      headers.map((header) => escapeCsv(row[header])).join(","),
+    )].join("\r\n");
+  };
 
-      const extension = format === "excel" ? "xlsx" : "csv";
-      downloadFile(csvContent, `${baseName}.${extension}`, "text/csv");
-
-      toast.success(`${total} enregistrements exportés (${format.toUpperCase()})`);
-    } else if (format === "json") {
-      downloadFile(JSON.stringify(data, null, 2), `${baseName}.json`, "application/json");
-    } else if (format === "geojson") {
-      const features = data.map((item) => ({
+  const buildGeoJson = (rows: Record<string, any>[]) => ({
+    type: "FeatureCollection",
+    name: "SIG Markers",
+    features: rows.map((row) => {
+      const latitude = row.LATITUDE;
+      const longitude = row.LONGITUDE;
+      const hasValidCoordinates =
+        typeof latitude === "number" && Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
+        typeof longitude === "number" && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
+      return {
         type: "Feature",
-        geometry: {
-          type: "Point",
-          coordinates: [parseFloat(item.LONGITUDE), parseFloat(item.LATITUDE)],
-        },
-        properties: { ...item },
-      }));
-
-      const geojson = {
-        type: "FeatureCollection",
-        features,
-        name: "SIG Markers",
-        crs: {
-          type: "name",
-          properties: { name: "urn:ogc:def:crs:EPSG::4326" },
-        },
+        geometry: hasValidCoordinates
+          ? { type: "Point", coordinates: [longitude, latitude] }
+          : null,
+        properties: { ...row },
       };
+    }),
+  });
 
-      downloadFile(JSON.stringify(geojson, null, 2), `${baseName}.geojson`, "application/geo+json");
-    }
+  const buildExcelBlob = async (rows: Record<string, any>[], headers: string[]) => {
+    const ExcelJS = await import("exceljs");
+    const Workbook = ExcelJS.default ?? ExcelJS;
+    const workbook = new (Workbook as any).Workbook();
+    const worksheet = workbook.addWorksheet("SIG");
+    worksheet.columns = headers.map((header) => ({
+      header, key: header, width: Math.min(Math.max(header.length + 2, 14), 32),
+    }));
+    rows.forEach((row) => worksheet.addRow(row));
+    worksheet.views = [{ state: "frozen", ySplit: 1 }];
+    worksheet.autoFilter = { from: "A1", to: `${worksheet.getColumn(headers.length).letter}1` };
+    const buffer = await workbook.xlsx.writeBuffer();
+    return new Blob([buffer as BlobPart], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+  };
 
-    setShowDownloadModal(false);
+  const downloadBlob = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const downloadFile = (content: string, filename: string, mime: string) => {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadBlob(new Blob([content], { type: mime }), filename);
+  };
+
+  const downloadData = async (format: "csv" | "excel" | "json" | "geojson") => {
+    const rows = buildExportRows();
+    if (rows.length === 0) {
+      toast.error("Aucun marqueur visible à exporter. Activez au moins une couche.");
+      return;
+    }
+
+    const headers = buildExportHeaders(rows);
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    const baseName = `SIG_${appliedFilterRef.current?.dren || "national"}_${timestamp}`;
+
+    try {
+      if (format === "csv") {
+        downloadFile(buildCsvContent(rows, headers), `${baseName}.csv`, "text/csv;charset=utf-8");
+      } else if (format === "json") {
+        downloadFile(JSON.stringify(rows, null, 2), `${baseName}.json`, "application/json");
+      } else if (format === "geojson") {
+        downloadFile(JSON.stringify(buildGeoJson(rows), null, 2), `${baseName}.geojson`, "application/geo+json");
+      } else {
+        const excelBlob = await buildExcelBlob(rows, headers);
+        downloadBlob(excelBlob, `${baseName}.xlsx`);
+      }
+
+      toast.success(`${rows.length} enregistrements exportés (${format.toUpperCase()})`);
+      setShowDownloadModal(false);
+    } catch (error: any) {
+      console.error(`Erreur export ${format.toUpperCase()} SIG :`, error);
+      toast.error(error?.message || `Impossible de générer le fichier ${format.toUpperCase()}.`);
+    }
   };
 
   const downloadAllFormats = async () => {
-    const { etabs, villages, total } = collectActiveMarkers();
-
-    if (total === 0) {
-      toast.error("Aucun marqueur actif à exporter");
+    const rows = buildExportRows();
+    if (rows.length === 0) {
+      toast.error("Aucun marqueur visible à exporter. Activez au moins une couche.");
       return;
     }
 
     try {
       const JSZip = (await import("jszip")).default;
       const zip = new JSZip();
-
+      const headers = buildExportHeaders(rows);
       const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-      const baseName = `SIG_${appliedFilter?.dren || "national"}_${timestamp}`;
+      const baseName = `SIG_${appliedFilterRef.current?.dren || "national"}_${timestamp}`;
+      const excelBlob = await buildExcelBlob(rows, headers);
 
-      const data: any[] = [];
-
-      etabs.forEach((etab) => {
-        data.push({
-          TYPE: "ETABLISSEMENT",
-          DREN: etab.DREN || "",
-          CODE_DREN: appliedFilter?.dren ?? 0,
-          CISCO: etab.CISCO || "",
-          CODE_CISCO: appliedFilter?.cisco ?? 0,
-          COMMUNE: etab.COMMUNE || "",
-          ZAP: etab.ZAP || "",
-          FOKONTANY: etab.FOKONTANY || "",
-          CODE_ETAB: etab.CODE_ETAB,
-          NOM_ETAB: etab.NOM_ETAB,
-          SECTEUR: etab.SECTEUR === 0 ? "PUBLIC" : "PRIVÉ",
-          LATITUDE: parseFloat(etab.latitude || 0).toFixed(6),
-          LONGITUDE: parseFloat(etab.longitude || 0).toFixed(6),
-          NIVEAU: NIVEAU_CONFIG[`n${etab.NIVEAU || 1}`]?.label || "",
-        });
-      });
-
-      villages.forEach((v) => {
-        data.push({
-          TYPE: "VILLAGE",
-          DREN: "",
-          CODE_DREN: appliedFilter?.dren ?? 0,
-          CISCO: "",
-          CODE_CISCO: appliedFilter?.cisco ?? 0,
-          COMMUNE: "",
-          ZAP: "",
-          FOKONTANY: v.fokontany || "",
-          NOM_VILLAGE: v.name,
-          POPULATION: v.population || "",
-          LATITUDE: parseFloat(v.latitude || 0).toFixed(6),
-          LONGITUDE: parseFloat(v.longitude || 0).toFixed(6),
-        });
-      });
-
-      const headers = Object.keys(data[0] || {});
-      const csvContent =
-        headers.join(",") +
-        "\n" +
-        data
-          .map((row) =>
-            headers.map((h) => `"${String(row[h] || "").replace(/"/g, '""')}"`).join(","),
-          )
-          .join("\n");
-      zip.file(`${baseName}.csv`, csvContent);
-
-      zip.file(`${baseName}.json`, JSON.stringify(data, null, 2));
-
-      const features = data.map((item) => ({
-        type: "Feature",
-        geometry: {
-          type: "Point",
-          coordinates: [parseFloat(item.LONGITUDE), parseFloat(item.LATITUDE)],
-        },
-        properties: { ...item },
-      }));
-
-      const geojson = {
-        type: "FeatureCollection",
-        features,
-        name: "SIG Markers",
-        crs: {
-          type: "name",
-          properties: { name: "urn:ogc:def:crs:EPSG::4326" },
-        },
-      };
-      zip.file(`${baseName}.geojson`, JSON.stringify(geojson, null, 2));
+      zip.file(`${baseName}.csv`, buildCsvContent(rows, headers));
+      zip.file(`${baseName}.xlsx`, await excelBlob.arrayBuffer());
+      zip.file(`${baseName}.json`, JSON.stringify(rows, null, 2));
+      zip.file(`${baseName}.geojson`, JSON.stringify(buildGeoJson(rows), null, 2));
 
       const blob = await zip.generateAsync({ type: "blob" });
-      const { saveAs } = await import("file-saver");
-
-      saveAs(blob, `SIG_Export_Complet_${timestamp}.zip`);
-
-      toast.success(`Archive ZIP créée avec succès (${total} enregistrements)`);
+      downloadBlob(blob, `SIG_Export_Complet_${timestamp}.zip`);
+      toast.success(`Archive ZIP créée avec les 4 formats (${rows.length} enregistrements).`);
       setShowDownloadModal(false);
-    } catch (error) {
-      console.error(error);
-      toast.error("Erreur lors de la création du ZIP");
+    } catch (error: any) {
+      console.error("Erreur création ZIP SIG :", error);
+      toast.error(error?.message || "Erreur lors de la création du ZIP.");
     }
   };
 
@@ -4623,7 +4811,7 @@ const SIG = () => {
                   <SelectTrigger>
                     <SelectValue placeholder="Sélectionner une DREN" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="sig-filter-select-content">
                     {drens.map((d) => (
                       <SelectItem key={d.CODE_DREN} value={d.CODE_DREN.toString()}>
                         {d.DREN}
@@ -4644,7 +4832,7 @@ const SIG = () => {
                   <SelectTrigger>
                     <SelectValue placeholder="Toutes les CISCO" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="sig-filter-select-content">
                     {sigRole !== "CISCO" && <SelectItem value="0">Toutes les CISCO</SelectItem>}
                     {ciscos.map((c) => (
                       <SelectItem key={c.CODE_CISCO} value={c.CODE_CISCO.toString()}>
@@ -4688,6 +4876,10 @@ const SIG = () => {
               )}
             </div>
             <DialogFooter>
+              <Button variant="destructive" onClick={handleResetSig} disabled={loading || sigActionLocked}>
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Réinitialiser
+              </Button>
               <Button onClick={() => { void handleApplyFilters(); }} disabled={loading || sigActionLocked}>
                 {loading ? (
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -4860,29 +5052,28 @@ const SIG = () => {
           </DialogContent>
         </Dialog>
 
-        <Dialog open={showGeoEtab && sigConfig.modules.pointage && activeHeaderAction === "POINTAGE"} onOpenChange={setShowGeoEtab}>
+        <Dialog
+          open={showGeoEtab && sigConfig.modules.pointage && activeHeaderAction === "POINTAGE"}
+          onOpenChange={setShowGeoEtab}
+        >
           <DialogContent className="sm:max-w-3xl max-h-[80vh] overflow-y-auto z-[10000]">
             <DialogHeader>
               <DialogTitle>Géolocaliser un établissement</DialogTitle>
               <DialogDescription>
-                Sélectionnez un établissement dans la liste et enregistrez sa position.
+                Filtrez, triez et sélectionnez un établissement avant d'enregistrer sa position.
               </DialogDescription>
             </DialogHeader>
+
             <div className="space-y-4">
-              <div className="flex gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Input
-                  placeholder="Code établissement"
+                  placeholder="Code établissement sélectionné"
                   value={selectedEtabGeo?.CODE_ETAB || ""}
                   readOnly
-                  className="w-1/3"
-                />
-                <Input
-                  placeholder="Rechercher : établissement"
-                  value={filterEtabName}
-                  onChange={(e) => setFilterEtabName(e.target.value)}
-                  className="flex-1"
+                  className="w-full sm:w-48"
                 />
                 <Button
+                  type="button"
                   onClick={handleSaveGeoEtab}
                   disabled={!selectedEtabGeo}
                   variant="destructive"
@@ -4890,38 +5081,312 @@ const SIG = () => {
                 >
                   Enregistrer
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!selectedEtabGeo}
+                  onClick={() => setSelectedEtabGeo(null)}
+                >
+                  Effacer la sélection
+                </Button>
               </div>
-              <div className="border rounded max-h-64 overflow-y-auto">
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="flex gap-1">
+                  <Input
+                    placeholder="Rechercher par code ou nom..."
+                    value={filterEtabName}
+                    onChange={(e) => {
+                      setFilterEtabName(e.target.value);
+                      setGeoPage(1);
+                    }}
+                    className="h-9"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!filterEtabName}
+                    onClick={() => {
+                      setFilterEtabName("");
+                      setGeoPage(1);
+                    }}
+                  >
+                    Effacer
+                  </Button>
+                </div>
+
+                <div className="flex gap-1">
+                  <Select
+                    value={geoDrenFilter}
+                    onValueChange={(value) => {
+                      setGeoDrenFilter(value);
+                      setGeoCiscoFilter("all");
+                      setGeoPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="Toutes les DREN" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Toutes les DREN</SelectItem>
+                      {uniqueDrens.map((value) => (
+                        <SelectItem key={value} value={String(value)}>
+                          {value}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={geoDrenFilter === "all"}
+                    onClick={() => {
+                      setGeoDrenFilter("all");
+                      setGeoCiscoFilter("all");
+                      setGeoPage(1);
+                    }}
+                  >
+                    Effacer
+                  </Button>
+                </div>
+
+                <div className="flex gap-1">
+                  <Select
+                    value={geoCiscoFilter}
+                    onValueChange={(value) => {
+                      setGeoCiscoFilter(value);
+                      setGeoPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="Toutes les CISCO" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Toutes les CISCO</SelectItem>
+                      {uniqueCiscos
+                        .filter(
+                          (value) =>
+                            geoDrenFilter === "all" ||
+                            etabNonPointe.some(
+                              (etab) =>
+                                String(etab.CISCO ?? "") === String(value) &&
+                                String(etab.DREN ?? "") === geoDrenFilter,
+                            ),
+                        )
+                        .map((value) => (
+                          <SelectItem key={value} value={String(value)}>
+                            {value}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={geoCiscoFilter === "all"}
+                    onClick={() => {
+                      setGeoCiscoFilter("all");
+                      setGeoPage(1);
+                    }}
+                  >
+                    Effacer
+                  </Button>
+                </div>
+
+                <div className="flex gap-1">
+                  <Select
+                    value={geoZapFilter}
+                    onValueChange={(value) => {
+                      setGeoZapFilter(value);
+                      setGeoPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="Tous les ZAP" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Tous les ZAP</SelectItem>
+                      {uniqueZaps.map((value) => (
+                        <SelectItem key={value} value={String(value)}>
+                          {value}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={geoZapFilter === "all"}
+                    onClick={() => {
+                      setGeoZapFilter("all");
+                      setGeoPage(1);
+                    }}
+                  >
+                    Effacer
+                  </Button>
+                </div>
+
+                <div className="flex gap-1">
+                  <Select
+                    value={geoSecteurFilter}
+                    onValueChange={(value) => {
+                      setGeoSecteurFilter(value);
+                      setGeoPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="Tous les secteurs" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Tous les secteurs</SelectItem>
+                      {uniqueSecteurs.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {secteurLabel(value)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={geoSecteurFilter === "all"}
+                    onClick={() => {
+                      setGeoSecteurFilter("all");
+                      setGeoPage(1);
+                    }}
+                  >
+                    Effacer
+                  </Button>
+                </div>
+
+                <div className="flex items-center justify-end">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={resetGeoFilters}
+                  >
+                    Réinitialiser tous les filtres
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  {filteredEtabNonPointe.length} établissement(s) trouvé(s) sur {etabNonPointe.length}
+                </span>
+                <div className="flex items-center gap-2">
+                  <span>Afficher</span>
+                  <Select
+                    value={geoPageSize}
+                    onValueChange={(value) => {
+                      setGeoPageSize(value);
+                      setGeoPage(1);
+                    }}
+                  >
+                    <SelectTrigger className="h-8 w-20">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="10">10</SelectItem>
+                      <SelectItem value="25">25</SelectItem>
+                      <SelectItem value="50">50</SelectItem>
+                      <SelectItem value="100">100</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <span>par page</span>
+                </div>
+              </div>
+
+              <div className="border rounded max-h-72 overflow-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-muted sticky top-0">
+                  <thead className="bg-muted sticky top-0 z-10">
                     <tr>
-                      <th className="p-2 text-left">#CODE</th>
-                      <th className="p-2 text-left">NOM ÉTABLISSEMENT</th>
-                      <th className="p-2 text-left">SECTEUR</th>
-                      <th className="p-2 text-left">ZAP</th>
+                      {([
+                        ["CODE_ETAB", "#CODE"],
+                        ["NOM_ETAB", "NOM ÉTABLISSEMENT"],
+                        ["SECTEUR", "SECTEUR"],
+                        ["ZAP", "ZAP"],
+                      ] as const).map(([key, label]) => (
+                        <th key={key} className="p-2 text-left whitespace-nowrap">
+                          <button
+                            type="button"
+                            className="font-semibold hover:underline"
+                            onClick={() => toggleGeoSort(key)}
+                          >
+                            {label}{" "}
+                            {geoSort.key === key
+                              ? geoSort.direction === "asc"
+                                ? "↑"
+                                : "↓"
+                              : "↕"}
+                          </button>
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredEtabNonPointe.map((etab, i) => (
-                      <tr
-                        key={`geo-${etab.CODE_ETAB}-${i}`}
-                        className={`cursor-pointer hover:bg-muted/50 ${
-                          selectedEtabGeo?.CODE_ETAB === etab.CODE_ETAB ? "bg-green-100" : ""
-                        }`}
-                        onClick={() => {
-                          setSelectedEtabGeo(etab);
-                          setFilterEtabName(etab.NOM_ETAB);
-                        }}
-                      >
-                        <td className="p-2 border-t">{etab.CODE_ETAB}</td>
-                        <td className="p-2 border-t">{etab.NOM_ETAB}</td>
-                        <td className="p-2 border-t">{secteurLabel(etab.SECTEUR)}</td>
-                        <td className="p-2 border-t">{etab.ZAP}</td>
+                    {paginatedGeoEtab.length > 0 ? (
+                      paginatedGeoEtab.map((etab, i) => (
+                        <tr
+                          key={`geo-${etab.CODE_ETAB}-${i}`}
+                          aria-selected={selectedEtabGeo?.CODE_ETAB === etab.CODE_ETAB}
+                          className={`cursor-pointer hover:bg-muted/50 ${
+                            selectedEtabGeo?.CODE_ETAB === etab.CODE_ETAB
+                              ? "bg-green-100 text-green-950"
+                              : ""
+                          }`}
+                          onClick={() => setSelectedEtabGeo(etab)}
+                        >
+                          <td className="p-2 border-t">{etab.CODE_ETAB}</td>
+                          <td className="p-2 border-t">{etab.NOM_ETAB}</td>
+                          <td className="p-2 border-t">{secteurLabel(etab.SECTEUR)}</td>
+                          <td className="p-2 border-t">{etab.ZAP}</td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4} className="p-6 text-center text-muted-foreground">
+                          Aucun établissement ne correspond aux filtres.
+                        </td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>
+
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-muted-foreground">
+                  Page {currentGeoPage} / {geoPageCount}
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={currentGeoPage <= 1}
+                    onClick={() => setGeoPage((page) => Math.max(1, page - 1))}
+                  >
+                    Précédent
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={currentGeoPage >= geoPageCount}
+                    onClick={() => setGeoPage((page) => Math.min(geoPageCount, page + 1))}
+                  >
+                    Suivant
+                  </Button>
+                </div>
+              </div>
+
               <p className="text-xs text-muted-foreground">
                 Coordonnées: {geoCoords.lat.toFixed(6)}, {geoCoords.lng.toFixed(6)}
               </p>
@@ -5018,9 +5483,16 @@ const SIG = () => {
         className={`sig-side-panel sig-side-panel-right shrink-0 h-full bg-background/95 backdrop-blur-xl border-l shadow-xl overflow-hidden transition-[width,flex-basis] duration-300 ease-in-out motion-reduce:transition-none ${rightSidebarOpen ? "sig-side-panel-open" : "sig-side-panel-closed"}`}
       >
         <div className={`sig-side-panel-content sig-side-panel-content-right h-full overflow-y-auto overflow-x-hidden overscroll-contain p-3 space-y-3 transition-transform duration-300 ease-in-out motion-reduce:transition-none ${rightSidebarOpen ? "translate-x-0" : "translate-x-full"}`}>
-          <section className="rounded-lg border bg-background p-3">
+          <section
+            className="rounded-lg border bg-background p-3"
+            style={{ height: "fit-content", minHeight: 0 }}
+          >
             <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><Layers className="h-4 w-4 text-primary" /> Couches et fonds de carte</h2>
-            <div ref={layerPanelHostRef} className="sig-layer-panel-host" />
+            <div
+              ref={layerPanelHostRef}
+              className="sig-layer-panel-host min-h-0"
+              style={{ height: "auto", minHeight: 0 }}
+            />
           </section>
           <section className="rounded-lg border bg-background p-3">
             <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold"><MapPin className="h-4 w-4 text-primary" /> Légende</h2>

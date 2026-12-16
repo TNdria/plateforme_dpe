@@ -94,7 +94,7 @@ const NIVEAU_META: Record<
 };
 
 const ANNEES = SCHOOL_YEARS.map(String);
-const HISTORICAL_EFFECTIF_YEARS = [2022, 2023, 2024, 2025];
+const HISTORICAL_EFFECTIF_YEARS = [2022, 2023, 2024, 2025, 2026];
 
 const secteurLabel: Record<string, string> = {
   "2": "Tous",
@@ -171,11 +171,11 @@ const getEcolesColumns = (annee: string = String(DEFAULT_SCHOOL_YEAR)) => [
     align: "right" as const,
     width: 100,
   },
-  { key: "places", label: "PLACES", align: "right" as const, width: 90 },
-  { key: "sdc_be", label: "SDC BE", align: "right" as const, width: 90 },
-  { key: "sdc_me", label: "SDC ME", align: "right" as const, width: 90 },
-  { key: "TYPE_SOURCE_EAU", label: "EAU", width: 90 },
-  { key: "TYPE_SOURCE_ELECTRICITE", label: "ÉLECTRICITÉ", width: 130 },
+  { key: "places", label: "PLACES", align: "right" as const, width: 150 },
+  { key: "sdc_be", label: "SDC BE", align: "right" as const, width: 150 },
+  { key: "sdc_me", label: "SDC ME", align: "right" as const, width: 150 },
+  { key: "TYPE_SOURCE_EAU", label: "EAU", width: 200 },
+  { key: "TYPE_SOURCE_ELECTRICITE", label: "ÉLECTRICITÉ", width: 210 },
 ];
 
 const getElevesColumns = (
@@ -211,6 +211,12 @@ const getElevesColumns = (
     {
       key: "eff_2025",
       label: "EFF. 2025",
+      align: "right" as const,
+      width: 100,
+    },
+    {
+      key: "eff_2026",
+      label: "EFF. 2026",
       align: "right" as const,
       width: 100,
     },
