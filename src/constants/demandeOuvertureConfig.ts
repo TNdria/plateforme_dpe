@@ -287,13 +287,13 @@ export const emptyRegularisation = {
 };
 
 export const piecesInitiales = [
-  { code: "demande", nom: "Demande formulée par les représentants des parents et des Fokonolona", fichier: null },
+  { code: "demande", nom: "Demande", fichier: null },
   { code: "fiche_technique", nom: "Fiche technique", fichier: null },
   { code: "pv_deliberation", nom: "Photocopie des diplômes des enseignants", fichier: null },
-  { code: "fiches_presence", nom: "Fiches de présence de la réunion (nom et prénoms, village d'origine, émargement)", fichier: null },
+  { code: "fiches_presence", nom: "Fiches de présence", fichier: null },
   { code: "situation_juridique", nom: "Acte de donation", fichier: null },
   { code: "plan_construction", nom: "Plan de repérage et de masse", fichier: null },
-  { code: "engagement_commune", nom: "Lettre d'engagement de la commune", fichier: null },
+  { code: "engagement_commune", nom: "Lettre d'engagement", fichier: null },
   { code: "proposition_directeur", nom: "Liste nominative des enseignants", fichier: null },
   { code: "photos", nom: "Photo des infrastructures", fichier: null },
 ];
