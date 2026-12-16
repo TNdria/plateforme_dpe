@@ -1152,7 +1152,7 @@ export default function BoutonProjetDecision({
         type="button"
         size="sm"
         onClick={ouvrir}
-        className="gap-1.5 h-8 shadow-sm font-medium bg-sky-600 hover:bg-sky-700 text-white transition-colors"
+        className="gap-1.5 h-8 shadow-sm font-medium bg-sky-600 hover:bg-sky-700 text-black transition-colors"
         title="Projet de décision d'ouverture"
       >
         <Gavel className="h-3.5 w-3.5" />
